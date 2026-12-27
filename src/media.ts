@@ -116,8 +116,8 @@ export function decorateCode(root: ParentNode) {
   }
 }
 
-/** 畫過的圖直接沿用，檔案更新時才不會閃爍或跳動。 */
-export async function drawCharts(root: ParentNode, palette: Palette | null) {
+/** 畫過的圖直接沿用，檔案更新時才不會閃爍或跳動。中途被新的一輪取代時回傳 false。 */
+export async function drawCharts(root: ParentNode, palette: Palette | null): Promise<boolean> {
   const run = ++chartRun;
   const boxes = [...root.querySelectorAll<HTMLElement>(".mermaid[data-source]")];
   const keyOf = (box: HTMLElement) => `${palette?.name}|${box.dataset.source}`;
@@ -126,10 +126,10 @@ export async function drawCharts(root: ParentNode, palette: Palette | null) {
     if (svg) box.innerHTML = svg;
     return !svg;
   });
-  if (!todo.length) return;
+  if (!todo.length) return true;
 
   const { default: mermaid } = await import("mermaid");
-  if (run !== chartRun) return;
+  if (run !== chartRun) return false;
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: "strict",
@@ -143,12 +143,12 @@ export async function drawCharts(root: ParentNode, palette: Palette | null) {
     try {
       const { svg } = await mermaid.render(`chart-${++chartId}`, box.dataset.source!);
       // 畫到一半換了配色，就讓新的那一輪接手。
-      if (run !== chartRun) return;
+      if (run !== chartRun) return false;
       if (charts.size > 200) charts.clear();
       charts.set(keyOf(box), svg);
       box.innerHTML = svg;
     } catch {
-      if (run !== chartRun) return;
+      if (run !== chartRun) return false;
       if (box.querySelector(".chart-error")) continue;
       const note = document.createElement("div");
       note.className = "ui chart-error";
@@ -156,4 +156,5 @@ export async function drawCharts(root: ParentNode, palette: Palette | null) {
       box.prepend(note);
     }
   }
+  return true;
 }

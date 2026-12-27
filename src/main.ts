@@ -7,14 +7,17 @@ import { open as pick } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { ChangeMarks } from "./changes";
-import { collectUnits, type Diff, diffUnits, snapshot, type Unit } from "./diff";
+import { collectUnits, type Diff, diffUnits, sameUnits, snapshot, type Unit } from "./diff";
 import { Finder } from "./find";
 import { FolderFind } from "./folder-find";
 import { placeIcons } from "./icons";
 import { clearImages, decorateCode, decorateImages, drawCharts } from "./media";
 import { showNews } from "./news";
+import { NoteCards } from "./note-cards";
 import { palettes } from "./palettes";
+import { exportPdf } from "./pdf";
 import { assignHeadingIds, findAnchor, renderMarkdown } from "./render";
+import { clearSeen, docKey, loadSeen, pruneSeen, saveSeen, type Seen, when } from "./seen";
 import { activePalette, applySettings, isDark, onSystemTheme, resetSize, settings } from "./settings";
 import { baseName, samePath, type Tab, Tabs, type View } from "./tabs";
 import { FileTree, type TreeNode } from "./tree";
@@ -29,13 +32,27 @@ let docPath = "";
 let docText = "";
 let units: Unit[] = [];
 let headings: HTMLElement[] = [];
-/** 每份文件「上次看完」時的內容，關掉程式就清掉。 */
-const baselines = new Map<string, Unit[]>();
+/** 每份文件「上次看完」時的內容，修改標示就是跟它比。 */
+const baselines = new Map<string, Seen & { units?: Unit[] }>();
 /** 每次開檔加一，讓比較慢的舊工作知道自己過期了。 */
 let turn = 0;
 
 const marks = new ChangeMarks();
 const finder = new Finder(article, (label) => ($("find-count").textContent = label));
+const notes = new NoteCards(
+  article,
+  scroller,
+  {
+    add: $("note-add"),
+    toggle: $("toggle-notes"),
+    badge: $("notes-badge"),
+    bar: $("notes-bar"),
+    count: $("notes-count"),
+    copy: $("notes-copy"),
+    clear: $("notes-clear"),
+  },
+  toast,
+);
 const tree = new FileTree($("tree-list"), (path) => void openPath(path));
 const folderFind = new FolderFind(
   { input: $<HTMLInputElement>("folder-find"), results: $("tree-results"), status: $("tree-status"), tree: $("tree-files") },
@@ -142,6 +159,7 @@ async function showTab(tab: Tab, hash = "", keepRoot = false) {
   const mine = ++turn;
   tabs.activate(tab);
   if (!samePath(tab.path, docPath)) {
+    const recalled = recall(tab.path);
     let text = tab.last?.text;
     let problem = "";
     try {
@@ -149,6 +167,7 @@ async function showTab(tab: Tab, hash = "", keepRoot = false) {
     } catch (e) {
       problem = String(e);
     }
+    await recalled;
     // 等待時又切到別頁，或這一頁被關掉了。
     if (mine !== turn || !tabs.list.includes(tab)) return;
     rememberView();
@@ -208,6 +227,7 @@ function blank() {
   units = [];
   headings = [];
   article.replaceChildren();
+  notes.show(docPath, units);
   marks.apply(article, units, noDiff());
   showChangeCount();
   buildToc();
@@ -318,17 +338,16 @@ function draw(text: string, view?: View) {
   decorateCode(fresh);
   // 程式碼和圖表外面多包了一層，圖表畫好後裡面還會整個換掉，所以改標外框。
   for (const u of units) u.el = u.el!.closest<HTMLElement>(".codeblock, .mermaid") ?? u.el;
+  const typing = notes.typing;
   article.replaceChildren(...fresh.childNodes);
   for (const d of article.querySelectorAll("details")) if (opened.has(summary(d))) d.open = true;
 
-  const key = docPath.toLowerCase();
-  const baseline = baselines.get(key);
-  if (baseline) marks.apply(article, units, diffUnits(baseline, units));
-  else {
-    baselines.set(key, snapshot(units));
-    marks.apply(article, units, noDiff());
-  }
+  const seen = baselines.get(docKey(docPath));
+  marks.apply(article, units, seen ? diffUnits(seenUnits(seen), units) : noDiff());
+  // 沒有修改可看，就等於看過現在這一版了。
+  if (!marks.count) markSeen();
   showChangeCount();
+  notes.show(docPath, units, typing);
   buildToc();
   void drawCharts(article, activePalette());
   if (view) goBack(view, before);
@@ -338,7 +357,52 @@ function draw(text: string, view?: View) {
 
 // ── 修改標示 ──────────────────────────────────────────
 
+const plainUnits = (text: string) => snapshot(collectUnits(renderMarkdown(text)));
+const seenUnits = (seen: Seen & { units?: Unit[] }) => (seen.units ??= plainUnits(seen.text));
+
+/** 第一次用到某份文件時，找出上次關掉程式前看過的版本。 */
+async function recall(path: string) {
+  if (!settings.remember || baselines.has(docKey(path))) return;
+  const seen = await loadSeen(path);
+  // 讀取期間可能已經有更新的版本，或剛好關掉這個功能。
+  if (seen && settings.remember && !baselines.has(docKey(path))) baselines.set(docKey(path), seen);
+}
+
+function markSeen() {
+  const seen = { text: docText, at: Date.now(), units: snapshot(units) };
+  baselines.set(docKey(docPath), seen);
+  if (settings.remember) void saveSeen(docPath, seen);
+}
+
+/** 其他分頁的檔案跟上次看過的不一樣時，在分頁上加橘點。 */
+async function checkTabs(which: Tab[]) {
+  for (const tab of which) {
+    if (samePath(tab.path, docPath)) continue;
+    const [text] = await Promise.all([
+      invoke<string>("read_doc", { path: tab.path }).catch(() => null),
+      recall(tab.path),
+    ]);
+    const seen = baselines.get(docKey(tab.path));
+    // 等待時切到那一頁的話，由畫面那邊決定。
+    if (text === null || !seen || samePath(tab.path, docPath)) continue;
+    // 正在存檔時可能暫時是空的，下一次變動會再檢查。
+    if (!text.trim() && seen.text.trim()) continue;
+    tabs.setUnseen(tab, text !== seen.text && !sameUnits(seenUnits(seen), plainUnits(text)));
+  }
+}
+
+let checkingAll = false;
+async function checkAllTabs() {
+  if (checkingAll) return;
+  checkingAll = true;
+  await checkTabs([...tabs.list]).finally(() => (checkingAll = false));
+}
+
 function showChangeCount(position = "") {
+  const tab = tabs.find(docPath);
+  if (tab) tabs.setUnseen(tab, marks.count > 0);
+  const seen = baselines.get(docKey(docPath));
+  $("changes-since").textContent = seen ? `跟${when(seen.at)} 比` : "";
   $("changes").hidden = marks.count === 0;
   $("changes-count").textContent = position ? `修改 ${position}` : `${marks.count} 處修改`;
 }
@@ -349,7 +413,7 @@ function stepChange(by: number) {
 
 function clearChanges() {
   if (!marks.count) return;
-  baselines.delete(docPath.toLowerCase());
+  baselines.delete(docKey(docPath));
   draw(docText, currentView());
 }
 
@@ -493,6 +557,38 @@ async function pickFolder() {
 for (const id of ["open-file", "empty-file"]) $(id).addEventListener("click", () => void pickFile());
 for (const id of ["open-folder", "empty-folder"]) $(id).addEventListener("click", () => void pickFolder());
 
+let exporting = false;
+async function savePdf() {
+  if (exporting) return;
+  if (!units.length) return toast("先開啟一份文件，才能匯出 PDF");
+  exporting = true;
+  const path = docPath;
+  try {
+    const done = await exportPdf(article, path, () => {
+      // 存檔視窗開著時，雙擊別的檔案會換掉畫面，不能把那一份存成這個檔名。
+      if (path !== docPath) throw "選位置時換了文件，這次沒有匯出，請再試一次";
+      toast("正在匯出 PDF…");
+    });
+    if (done) toast(`已匯出 ${done.name}${done.missing ? `。有 ${done.missing} 張網路圖片還沒載入，沒有放進去` : ""}`);
+  } catch (e) {
+    toast(String(e));
+  } finally {
+    exporting = false;
+    // 匯出時會打斷畫到一半的圖表，補畫完。
+    void drawCharts(article, activePalette());
+  }
+}
+$("export-pdf").addEventListener("click", () => void savePdf());
+
+/** 平常關著，滑鼠移過文件才不會一直跳東西出來。每次開程式也都從關著開始。 */
+function toggleNotes() {
+  if (!notes.on && !units.length) return toast("先開啟一份文件，才能寫意見");
+  const view = currentView();
+  notes.setOn(!notes.on);
+  goBack(view, []);
+}
+$("toggle-notes").addEventListener("click", toggleNotes);
+
 function toggle(side: "tree" | "toc") {
   applySettings({ [side]: !settings[side] });
   syncControls();
@@ -522,7 +618,15 @@ $("palettes").append(...swatches);
 const autoUpdate = $<HTMLInputElement>("auto-update");
 autoUpdate.addEventListener("change", () => applySettings({ updates: autoUpdate.checked }));
 
+const remember = $<HTMLInputElement>("remember");
+remember.addEventListener("change", () => {
+  applySettings({ remember: remember.checked });
+  if (!settings.remember) void clearSeen();
+  else for (const [path, seen] of baselines) void saveSeen(path, seen);
+});
+
 function syncControls() {
+  remember.checked = settings.remember;
   autoUpdate.checked = settings.updates;
   swatches.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === activePalette()?.name)));
   sizeInput.value = String(settings.size);
@@ -569,6 +673,8 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.shiftKey && key === "f") return run(showFolderFind);
   if (ctrl && key === "f") return run(showFind);
   if (ctrl && key === "o") return run(() => void pickFile());
+  if (ctrl && key === "e") return run(() => void savePdf());
+  if (ctrl && key === "m") return run(toggleNotes);
   if (ctrl && key === "w") return run(() => tabs.current && closeTab(tabs.current));
   if (ctrl && (key === "tab" || key === "pagedown" || key === "pageup")) {
     const next = tabs.beside(key === "pageup" || (key === "tab" && e.shiftKey) ? -1 : 1);
@@ -590,7 +696,7 @@ document.addEventListener("keydown", (e) => {
   if (key === "f3") return run(() => ($("find").hidden ? showFind() : finder.step(e.shiftKey ? -1 : 1)));
   if (key === "escape" && !$("find").hidden) return run(hideFind);
   if ($<HTMLDialogElement>("news").open) return;
-  if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input")) return;
+  if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input, textarea")) return;
   if (key === "n") run(() => stepChange(1));
   if (key === "p") run(() => stepChange(-1));
   if (key === "x") run(clearChanges);
@@ -619,6 +725,7 @@ async function start() {
   await listen<string>("open-path", (e) => void openPath(e.payload));
   await listen<{ docs: string[]; tree: boolean }>("files-changed", (e) => {
     if (e.payload.docs.some((p) => samePath(p, docPath))) void refreshDoc();
+    void checkTabs(tabs.list.filter((t) => e.payload.docs.some((p) => samePath(p, t.path))));
     if (e.payload.tree) void refreshTree();
     folderFind.refresh();
   });
@@ -628,6 +735,9 @@ async function start() {
     if (payload.type === "drop") void openAll(payload.paths);
   });
   await restore(await invoke<string[]>("startup_paths"));
+  // 別的資料夾沒有在監看，回到視窗時再檢查一次。
+  addEventListener("focus", () => void checkAllTabs());
+  void checkAllTabs().then(pruneSeen);
   const version = await getVersion();
   showNews($<HTMLDialogElement>("news"), version);
   await updater.start(version);

@@ -2,6 +2,7 @@
 
 mod docs;
 mod images;
+mod pdf;
 mod search;
 mod update;
 mod watch;
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewWindowBuilder};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State, WebviewWindow, WebviewWindowBuilder};
 
 /// 畫面準備好之前要求開啟的路徑，先排隊等前端來拿。拿走之後變成 None，改成直接通知前端。
 struct Waiting(Mutex<Option<Vec<String>>>);
@@ -76,6 +77,16 @@ fn watch_paths(
     watch::start(app, &state, doc.map(PathBuf::from), root.map(PathBuf::from))
 }
 
+#[tauri::command(async)]
+fn choose_pdf(window: WebviewWindow, chosen: State<pdf::Chosen>, doc: String) -> Result<Option<String>, String> {
+    pdf::choose(&window, &chosen, Path::new(&doc))
+}
+
+#[tauri::command(async)]
+fn write_pdf(window: WebviewWindow, chosen: State<pdf::Chosen>) -> Result<(), String> {
+    pdf::write(&window, &chosen)
+}
+
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     update::check(&app).await
@@ -119,6 +130,7 @@ fn main() {
         .manage(Waiting(Mutex::new(Some(Vec::new()))))
         .manage(watch::Watching::default())
         .manage(search::Latest::default())
+        .manage(pdf::Chosen::default())
         .invoke_handler(tauri::generate_handler![
             startup_paths,
             open_target,
@@ -128,6 +140,8 @@ fn main() {
             read_image,
             fetch_image,
             watch_paths,
+            choose_pdf,
+            write_pdf,
             check_update,
             install_update
         ])

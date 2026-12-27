@@ -13,6 +13,8 @@
       <button id="open-folder" type="button" data-icon="folder-open" title="開啟資料夾">開啟資料夾</button>
       <div id="doc-name"></div>
       <button id="show-find" type="button" data-icon="search" title="搜尋（Ctrl+F）" aria-label="搜尋"></button>
+      <button id="toggle-notes" type="button" data-icon="message-square-plus" title="寫意見給 AI（Ctrl+M）" aria-label="寫意見"><span id="notes-badge" hidden></span></button>
+      <button id="export-pdf" type="button" data-icon="file-down" title="匯出 PDF（Ctrl+E）" aria-label="匯出 PDF"></button>
       <button id="show-look" type="button" data-icon="settings" title="設定：主題、字級、行寬、更新" aria-label="設定" popovertarget="look"></button>
       <button id="toggle-toc" type="button" data-icon="list-tree" title="顯示或隱藏目錄" aria-label="目錄"></button>
     </header>
@@ -30,6 +32,7 @@
       <label class="row"><span>字級</span><input id="size" type="range" min="12" max="28" step="1" /></label>
       <label class="row"><span>行寬</span><input id="width" type="range" min="30" max="90" step="2" /></label>
       <div id="about">
+        <label class="row" title="把看過的內容存在這台電腦，下次打開才標得出改了哪裡。取消勾選會一併刪掉已經存的內容。"><span>關掉後記住看過的版本</span><input id="remember" type="checkbox" /></label>
         <label class="row"><span>自動檢查更新</span><input id="auto-update" type="checkbox" /></label>
         <div class="row"><span id="version"></span><span id="update-status" role="status"></span><button id="check-update" type="button">檢查更新</button></div>
       </div>
@@ -59,6 +62,7 @@
         </div>
       </section>
       <article id="doc" hidden></article>
+      <button id="note-add" type="button" data-icon="message-square-plus" title="對這段寫意見" aria-label="對這段寫意見" hidden></button>
     </main>
 
     <aside id="toc" aria-label="目錄"></aside>
@@ -73,9 +77,16 @@
 
     <div id="changes" role="status" hidden>
       <span id="changes-count"></span>
+      <span id="changes-since"></span>
       <button id="change-prev" type="button" title="上一處修改（P）" aria-label="上一處修改" data-icon="chevron-up"></button>
       <button id="change-next" type="button" title="下一處修改（N）" aria-label="下一處修改" data-icon="chevron-down"></button>
       <button id="change-clear" type="button" title="清除標示（X）" data-icon="check">看完了</button>
+    </div>
+
+    <div id="notes-bar" role="status" hidden>
+      <span id="notes-count"></span>
+      <button id="notes-copy" type="button" title="複製全部意見，貼到 AI 的對話">複製給 AI</button>
+      <button id="notes-clear" type="button" title="刪掉這份文件的全部意見">全部清除</button>
     </div>
 
     <div id="update" role="status" hidden>

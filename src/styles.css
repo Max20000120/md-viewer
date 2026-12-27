@@ -1,4 +1,4 @@
-:root {
+:root, #sheet {
   color-scheme: light;
   --page: #fff;
   --side: #f5f5f6;
@@ -69,6 +69,8 @@ button[aria-pressed="true"] { color: var(--accent); }
 .tab .pick { flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; }
 .tab.active .pick { font-weight: 600; }
 .tab .pick span { font-weight: 400; font-size: 12px; color: var(--soft); }
+.tab .dot { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; background: var(--mod); }
+.tab.active .dot { display: none; } /* 目前這頁右下角已經有修改數量 */
 .tab .close { flex: none; display: flex; padding: 3px; border-radius: 4px; opacity: 0; }
 .tab:hover .close, .tab.active .close, .tab .close:focus-visible { opacity: 1; }
 .tab .close:hover { background: var(--line); }
@@ -125,7 +127,7 @@ button[aria-pressed="true"] { color: var(--accent); }
 #empty button { border: 1px solid var(--line); padding: 8px 16px; }
 #notice { position: sticky; top: 0; z-index: 2; padding: 8px 20px; background: var(--mod-bg); color: var(--ink); border-bottom: 1px solid var(--mod); }
 
-#find, #changes, #update { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003; }
+#find, #changes, #notes-bar, #update { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003; }
 #find { top: 90px; right: 262px; }
 body.no-toc #find { right: 22px; }
 #find input { width: 220px; padding: 5px 8px; font: inherit; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 6px; }
@@ -133,7 +135,15 @@ body.no-toc #find { right: 22px; }
 #changes { bottom: 20px; right: 262px; }
 body.no-toc #changes { right: 22px; }
 #changes-count { padding: 0 8px; font-variant-numeric: tabular-nums; }
+#changes-since { padding-right: 8px; color: var(--soft); font-size: 12px; white-space: nowrap; }
 #change-clear { color: var(--accent); font-weight: 600; }
+#notes-bar { bottom: 20px; right: 262px; }
+body.no-toc #notes-bar { right: 22px; }
+#changes:not([hidden]) ~ #notes-bar { bottom: 74px; } /* 疊在修改數量上面 */
+#notes-count { padding: 4px 8px; font-variant-numeric: tabular-nums; }
+#notes-copy { color: var(--accent); font-weight: 600; }
+#notes-clear { color: var(--soft); }
+#notes-badge { min-width: 18px; padding: 0 5px; font-size: 12px; line-height: 18px; text-align: center; color: var(--page); background: var(--accent); border-radius: 9px; }
 #update { top: 90px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 #find:not([hidden]) ~ #update { display: none; } /* 搜尋列在同一個高度，先讓位 */
 #update-text { padding: 0 8px; font-variant-numeric: tabular-nums; }
@@ -150,7 +160,7 @@ body.no-toc #changes { right: 22px; }
 #toast { position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 10px 18px; background: var(--ink); color: var(--page); border-radius: 8px; }
 
 /* ── 文件 ── */
-#doc {
+#doc, #sheet {
   max-width: calc(var(--measure) + 96px);
   margin: 0 auto;
   padding: 36px 48px 45vh;
@@ -160,37 +170,37 @@ body.no-toc #changes { right: 22px; }
   text-autospace: normal; /* 中英文之間自動留空隙 */
   text-spacing-trim: trim-start;
 }
-#doc > :first-child { margin-top: 0; }
-#doc :is(h1, h2, h3, h4, h5, h6) { margin: 1.7em 0 .6em; line-height: 1.4; font-weight: 700; text-wrap: balance; scroll-margin-top: 20px; }
-#doc h1 { font-size: 1.85em; }
-#doc h2 { font-size: 1.42em; padding-bottom: .25em; border-bottom: 1px solid var(--line); }
-#doc h3 { font-size: 1.18em; }
-#doc :is(h4, h5, h6) { font-size: 1em; }
-#doc :is(h5, h6) { color: var(--soft); }
-#doc p { margin: .85em 0; }
-#doc a { color: var(--accent); text-underline-offset: .2em; }
-#doc :is(ul, ol) { margin: .7em 0; padding-left: 1.7em; }
-#doc li { margin: .25em 0; }
-#doc li :is(ul, ol) { margin: .2em 0; }
-#doc .item > p { margin: .4em 0; }
-#doc .task-item { list-style: none; }
-#doc .task { display: inline-block; width: 1em; height: 1em; margin: 0 .5em 0 -1.5em; vertical-align: -.12em; border: 1.5px solid var(--soft); border-radius: 3px; }
-#doc .task.done { background: var(--accent); border-color: var(--accent); }
-#doc .task.done::after { content: ""; display: block; width: .3em; height: .58em; margin: .04em auto; border: solid var(--page); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-#doc blockquote { margin: 1em 0; padding: .1em 0 .1em 1.1em; color: var(--soft); border-left: 3px solid var(--line); }
-#doc hr { margin: 2.2em 0; border: 0; border-top: 1px solid var(--line); }
-#doc img { max-width: 100%; height: auto; }
-#doc details { margin: 1em 0; padding: .5em 1em; border: 1px solid var(--line); border-radius: 8px; }
-#doc summary { cursor: pointer; font-weight: 600; }
-#doc kbd { padding: .1em .4em; font: .85em var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; }
-#doc mark { background: var(--find); color: inherit; }
-#doc .table { margin: 1em 0; overflow-x: auto; }
-#doc table { border-collapse: collapse; font-size: .94em; line-height: 1.65; }
-#doc :is(th, td) { padding: .5em .85em; border: 1px solid var(--line); vertical-align: top; min-width: 4.5em; }
-#doc th { background: var(--side); font-weight: 600; }
-#doc code { padding: .12em .38em; font: .88em var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: 4px; text-autospace: no-autospace; }
-#doc pre { margin: 0; padding: .4em 1em 1em; overflow-x: auto; font: .86em/1.6 var(--mono); text-autospace: no-autospace; overflow-wrap: normal; tab-size: 4; }
-#doc pre code { padding: 0; font: inherit; background: none; border: 0; }
+:is(#doc, #sheet) > :first-child { margin-top: 0; }
+:is(#doc, #sheet) :is(h1, h2, h3, h4, h5, h6) { margin: 1.7em 0 .6em; line-height: 1.4; font-weight: 700; text-wrap: balance; scroll-margin-top: 20px; }
+:is(#doc, #sheet) h1 { font-size: 1.85em; }
+:is(#doc, #sheet) h2 { font-size: 1.42em; padding-bottom: .25em; border-bottom: 1px solid var(--line); }
+:is(#doc, #sheet) h3 { font-size: 1.18em; }
+:is(#doc, #sheet) :is(h4, h5, h6) { font-size: 1em; }
+:is(#doc, #sheet) :is(h5, h6) { color: var(--soft); }
+:is(#doc, #sheet) p { margin: .85em 0; }
+:is(#doc, #sheet) a { color: var(--accent); text-underline-offset: .2em; }
+:is(#doc, #sheet) :is(ul, ol) { margin: .7em 0; padding-left: 1.7em; }
+:is(#doc, #sheet) li { margin: .25em 0; }
+:is(#doc, #sheet) li :is(ul, ol) { margin: .2em 0; }
+:is(#doc, #sheet) .item > p { margin: .4em 0; }
+:is(#doc, #sheet) .task-item { list-style: none; }
+:is(#doc, #sheet) .task { display: inline-block; width: 1em; height: 1em; margin: 0 .5em 0 -1.5em; vertical-align: -.12em; border: 1.5px solid var(--soft); border-radius: 3px; }
+:is(#doc, #sheet) .task.done { background: var(--accent); border-color: var(--accent); }
+:is(#doc, #sheet) .task.done::after { content: ""; display: block; width: .3em; height: .58em; margin: .04em auto; border: solid var(--page); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+:is(#doc, #sheet) blockquote { margin: 1em 0; padding: .1em 0 .1em 1.1em; color: var(--soft); border-left: 3px solid var(--line); }
+:is(#doc, #sheet) hr { margin: 2.2em 0; border: 0; border-top: 1px solid var(--line); }
+:is(#doc, #sheet) img { max-width: 100%; height: auto; }
+:is(#doc, #sheet) details { margin: 1em 0; padding: .5em 1em; border: 1px solid var(--line); border-radius: 8px; }
+:is(#doc, #sheet) summary { cursor: pointer; font-weight: 600; }
+:is(#doc, #sheet) kbd { padding: .1em .4em; font: .85em var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; }
+:is(#doc, #sheet) mark { background: var(--find); color: inherit; }
+:is(#doc, #sheet) .table { margin: 1em 0; overflow-x: auto; }
+:is(#doc, #sheet) table { border-collapse: collapse; font-size: .94em; line-height: 1.65; }
+:is(#doc, #sheet) :is(th, td) { padding: .5em .85em; border: 1px solid var(--line); vertical-align: top; min-width: 4.5em; }
+:is(#doc, #sheet) th { background: var(--side); font-weight: 600; }
+:is(#doc, #sheet) code { padding: .12em .38em; font: .88em var(--mono); background: var(--code); border: 1px solid var(--line); border-radius: 4px; text-autospace: no-autospace; }
+:is(#doc, #sheet) pre { margin: 0; padding: .4em 1em 1em; overflow-x: auto; font: .86em/1.6 var(--mono); text-autospace: no-autospace; overflow-wrap: normal; tab-size: 4; }
+:is(#doc, #sheet) pre code { padding: 0; font: inherit; background: none; border: 0; }
 .codeblock { margin: 1em 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .codehead { display: flex; align-items: center; justify-content: space-between; min-height: 30px; padding: 2px 6px 0 14px; color: var(--soft); font: 12px var(--ui); }
 .copy { padding: 2px 8px; }
@@ -201,18 +211,37 @@ body.no-toc #changes { right: 22px; }
 .image-note { display: inline-block; padding: 6px 12px; font: 13px/1.5 var(--ui); color: var(--soft); background: var(--code); border: 1px dashed var(--line); border-radius: 6px; }
 
 /* 修改標示 */
-#doc .added { --c: var(--add); --b: var(--add-bg); }
-#doc .modified { --c: var(--mod); --b: var(--mod-bg); }
-#doc .changed { background-color: var(--b); box-shadow: -4px 0 0 var(--b), -7px 0 0 var(--c); }
-#doc tr.changed { box-shadow: none; }
-#doc tr.changed > * { background-color: var(--b); }
-#doc tr.changed > :first-child { box-shadow: inset 3px 0 0 var(--c); }
-#doc hr.changed { border-top: 3px solid var(--c); box-shadow: none; }
-#doc pre.changed { box-shadow: inset 3px 0 0 var(--c); }
+:is(#doc, #sheet) .added { --c: var(--add); --b: var(--add-bg); }
+:is(#doc, #sheet) .modified { --c: var(--mod); --b: var(--mod-bg); }
+:is(#doc, #sheet) .changed { background-color: var(--b); box-shadow: -4px 0 0 var(--b), -7px 0 0 var(--c); }
+:is(#doc, #sheet) tr.changed { box-shadow: none; }
+:is(#doc, #sheet) tr.changed > * { background-color: var(--b); }
+:is(#doc, #sheet) tr.changed > :first-child { box-shadow: inset 3px 0 0 var(--c); }
+:is(#doc, #sheet) hr.changed { border-top: 3px solid var(--c); box-shadow: none; }
+:is(#doc, #sheet) pre.changed { box-shadow: inset 3px 0 0 var(--c); }
 .removed { display: inline-block; margin-right: .5em; padding: 0 8px; font: 12px/1.7 var(--ui); color: var(--del); background: var(--del-bg); border-radius: 4px; cursor: help; vertical-align: middle; }
 .removed.block { display: block; width: fit-content; margin: .5em 0; }
 @keyframes flash { from { outline: 3px solid var(--accent); outline-offset: 4px; } to { outline: 3px solid transparent; outline-offset: 4px; } }
 .flash { animation: flash 1.1s ease-out; }
+
+/* 寫給 AI 的意見，用強調色，跟修改標示的綠橘紅分開 */
+#note-add { position: absolute; z-index: 1; padding: 5px; color: var(--accent); background: var(--page); border: 1px solid var(--line); }
+#note-add:hover { background: var(--hover); }
+.note-target { outline: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 4px; }
+tr.note-target { outline-offset: -1px; }
+#doc .note { font: 14px/1.6 var(--ui); }
+#doc div.note { margin: 8px 0 14px; }
+#doc tr.note > td { padding: 6px; }
+/* 欄位不能被意見撐開；表格太寬要左右捲時，意見留在看得到的地方 */
+tr.note .note-card { position: sticky; left: 6px; width: 0; min-width: min(max(100%, 340px), 600px); }
+.note-card { display: flex; align-items: flex-start; gap: 2px; padding: 6px 6px 6px 12px; color: var(--ink); background: color-mix(in srgb, var(--accent) 11%, var(--page)); border-left: 3px solid var(--accent); }
+.note-card button { flex: none; padding: 2px 8px; color: var(--soft); }
+.note-card.done { background: var(--code); border-left-color: var(--line); }
+.note-text { flex: 1; min-width: 0; padding: 2px 0; white-space: pre-wrap; }
+.note-was { color: var(--soft); font-size: 13px; }
+.note-card.editing { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; }
+.note-card textarea { width: 100%; min-height: 58px; padding: 6px 8px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 6px; resize: vertical; field-sizing: content; }
+.note-card .note-ok { color: var(--accent); font-weight: 600; }
 
 ::highlight(find) { background: var(--find); }
 ::highlight(find-now) { background: var(--find-now); }
@@ -230,12 +259,34 @@ body.no-toc #changes { right: 22px; }
   body, body.no-tree, body.no-toc, body.no-tree.no-toc { grid-template-columns: 200px minmax(0, 1fr) 0; }
   body.no-tree, body.no-tree.no-toc { grid-template-columns: 0 minmax(0, 1fr) 0; }
   #toc { visibility: hidden; border: 0; padding: 0; }
-  #find, #changes { right: 16px; }
+  #find, #changes, #notes-bar { right: 16px; }
   #doc { padding-inline: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 3px solid var(--accent); } }
 @media print {
   body { display: block; overflow: visible; }
-  #bar, #tabs, #tree, #toc, #find, #changes, #update, #toast { display: none !important; }
+  #bar, #tabs, #tree, #toc, #find, #changes, #notes-bar, #note-add, #update, #toast { display: none !important; }
   #scroll { overflow: visible; }
+}
+
+/* ── 匯出 PDF ── */
+#sheet { display: none; color: var(--ink); }
+@media print {
+  /* 深色配色寫在 :root 的 style 裡，要 !important 才蓋得過；紙一律是白的 */
+  :root:has(body.exporting) { color-scheme: light !important; }
+  html:has(body.exporting), body.exporting { height: auto; overflow: visible; background: #fff !important; }
+  body.exporting > :not(#sheet) { display: none !important; }
+  body.exporting #sheet { display: block; max-width: none; padding: 0; font-size: 11pt; line-height: 1.7; }
+  #sheet :is(h1, h2, h3, h4, h5, h6) { break-after: avoid; }
+  #sheet :is(tr, img, .mermaid, .codehead) { break-inside: avoid; }
+  #sheet .codehead { break-after: avoid; }
+  #sheet :is(p, li) { orphans: 2; widows: 2; }
+  /* 紙上不能左右捲，太寬的內容改成換行 */
+  #sheet :is(.table, .mermaid, .codeblock, pre) { overflow: visible; }
+  #sheet pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #sheet :is(th, td) { min-width: 0; }
+  /* 比一頁還高的圖縮到一頁以內，才不會被切開 */
+  #sheet :is(img, .mermaid svg) { max-height: 250mm; }
+  #sheet a:not([href]) { color: inherit; }
+  #sheet .codeblock { box-decoration-break: clone; }
 }

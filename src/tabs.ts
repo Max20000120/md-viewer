@@ -23,6 +23,8 @@ export interface Tab {
   view?: View;
   /** 離開這一頁時的內容，用來對回閱讀位置，或在檔案不見時顯示。不存檔。 */
   last?: { text: string; units: Unit[] };
+  /** 有還沒看的修改。不存檔，重開時重新比對。 */
+  unseen?: boolean;
 }
 
 export const samePath = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -90,6 +92,13 @@ export class Tabs {
     this.list.splice(at, 1);
     if (samePath(tab.path, this.active)) this.active = (this.list[at] ?? this.list[at - 1])?.path ?? "";
     this.update();
+  }
+
+  /** 標上或拿掉橘點。只改那一點，不重畫，免得按到一半的分頁被換掉。 */
+  setUnseen(tab: Tab, unseen: boolean) {
+    tab.unseen = unseen;
+    const dot = this.host.children[this.list.indexOf(tab)]?.querySelector<HTMLElement>(".dot");
+    if (dot) dot.hidden = !unseen;
   }
 
   /** 往右或往左數的下一頁，到底就繞回來。 */
@@ -225,6 +234,12 @@ export class Tabs {
     pick.addEventListener("click", () => this.onPick(tab));
     box.classList.toggle("dragging", tab === this.drag?.tab);
     box.addEventListener("pointerdown", (e) => this.press(tab, box, e));
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.title = "有還沒看的修改";
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", dot.title);
+    dot.hidden = !tab.unseen;
     const close = document.createElement("button");
     close.type = "button";
     close.className = "close";
@@ -235,7 +250,7 @@ export class Tabs {
     // 中鍵關閉；擋掉按下時的自動捲動。
     box.addEventListener("mousedown", (e) => e.button === 1 && e.preventDefault());
     box.addEventListener("auxclick", (e) => e.button === 1 && this.onClose(tab));
-    box.append(pick, close);
+    box.append(pick, dot, close);
     return box;
   }
 }

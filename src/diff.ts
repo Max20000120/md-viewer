@@ -63,6 +63,8 @@ export function collectUnits(root: HTMLElement): Unit[] {
 /** 去掉元素參照，讓舊版畫面可以被回收。 */
 export const snapshot = (units: Unit[]): Unit[] => units.map(({ kind, key, text }) => ({ kind, key, text }));
 
+export const sameUnits = (a: Unit[], b: Unit[]) => a.length === b.length && a.every((u, i) => u.key === b[i].key);
+
 const MAX_TABLE = 16_000_000;
 /** 找「改過的」段落時最多往後看幾段，免得整份換掉的大文件算太久。 */
 const LOOKAHEAD = 40;

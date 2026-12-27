@@ -10,10 +10,12 @@ export interface Settings {
   toc: boolean;
   /** 自動檢查更新。 */
   updates: boolean;
+  /** 關掉程式後，記住每份文件看過的版本。 */
+  remember: boolean;
 }
 
 const KEY = "settings";
-const defaults: Settings = { theme: "system", palette: DEFAULT_PALETTE, size: 17, width: 46, tree: true, toc: true, updates: true };
+const defaults: Settings = { theme: "system", palette: DEFAULT_PALETTE, size: 17, width: 46, tree: true, toc: true, updates: true, remember: true };
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 
 export const settings: Settings = { ...defaults, ...load() };
