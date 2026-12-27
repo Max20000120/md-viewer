@@ -331,6 +331,45 @@ try {
   await sleep(500);
   await shot("10-tabs.png");
 
+  // 拖曳分頁
+  const mouse = (type, x, y, buttons = 1) => send("Input.dispatchMouseEvent", { type, x, y, button: type === "mouseMoved" ? "none" : "left", buttons, clickCount: 1 });
+  const tabBox = (i) => js(`(() => { const b = document.querySelectorAll('.tab')[${i}].getBoundingClientRect(); return { left: b.left, right: b.right, x: b.left + 20, y: b.top + 18 } })()`);
+  const drag = async (from, x, during) => {
+    const start = await tabBox(from);
+    await mouse("mousePressed", start.x, start.y);
+    for (let i = 1; i <= 8; i++) {
+      await mouse("mouseMoved", start.x + ((x - start.x) * i) / 8, start.y + i);
+      await sleep(20);
+    }
+    await during?.();
+    await mouse("mouseReleased", x, start.y + 8, 0);
+  };
+  const first = await js(tabNames);
+  const parts = first.split("|");
+  await drag(0, (await tabBox(3)).right + 60, async () => {
+    await sleep(100);
+    check("拖曳時分頁跟著滑鼠", await js(`!!document.querySelector('.tab.dragging')?.style.transform`));
+    await shot("12-drag.png");
+  });
+  check("拖到最後面", (await js(tabNames)) === [...parts.slice(1), parts[0]].join("|"), await js(tabNames));
+  check("放開後歸位", await js(`!document.querySelector('.tab.dragging') && [...document.querySelectorAll('.tab')].every(b => !b.style.transform)`));
+  await drag(3, 1);
+  check("拖回最前面", (await js(tabNames)) === first, await js(tabNames));
+  const near = await tabBox(1);
+  await drag(1, near.x + 3);
+  check("手抖一下仍算點選", (await js(tabNames)) === first && await until(`${active} === ${JSON.stringify(parts[1])} && ${heading} === '第二份文件'`), await js(active));
+  await drag(0, (await tabBox(1)).x + 30);
+  check("只跟隔壁交換，拖的那頁變成目前這頁", (await js(tabNames)) === [parts[1], parts[0], ...parts.slice(2)].join("|") && await until(`${active} === '示範.md' && ${heading} === 'Markdown檢視器示範'`), await js(tabNames));
+  await send("Emulation.setDeviceMetricsOverride", { width: 420, height: 600, deviceScaleFactor: 1, mobile: false });
+  await js(`document.querySelector('#tabs').scrollLeft = 0`);
+  const hiddenPart = await js(`(() => { const t = document.querySelector('#tabs'); return t.scrollWidth - t.clientWidth })()`);
+  await drag(0, 415, () => sleep(700));
+  check("排不下時拖到邊緣會自動捲動", hiddenPart > 0 && (await js(tabNames)).endsWith(parts[1]), [hiddenPart, await js(tabNames)]);
+  await send("Emulation.clearDeviceMetricsOverride");
+  await pickTab("示範.md");
+  await until(`${heading} === 'Markdown檢視器示範' && !!document.querySelector('.mermaid svg')`);
+  await sleep(500);
+
   // 關掉再開
   const order = await js(tabNames);
   await js(`${paragraph(40)}.scrollIntoView()`);

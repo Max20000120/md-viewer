@@ -3,6 +3,10 @@ import type { Unit } from "./diff";
 import { addIcon } from "./icons";
 
 const KEY = "tabs";
+/** 移動超過這個距離才算拖曳，手抖一下仍然是點選。 */
+const DRAG_START = 5;
+/** 拖到離兩端這麼近時，自動捲動。 */
+const EDGE = 40;
 
 /** 看到哪裡：畫面最上方是第幾段（-1 表示不在任何一段）、離上緣多遠，以及展開了哪些摺疊區塊。 */
 export interface View {
@@ -37,6 +41,8 @@ export class Tabs {
   /** 左邊列出的資料夾。 */
   root = "";
   private shown = "";
+  /** 正在拖的分頁，以及按下的位置離它左緣多遠。 */
+  private drag: { tab: Tab; grab: number; x: number } | null = null;
 
   constructor(
     private host: HTMLElement,
@@ -92,6 +98,78 @@ export class Tabs {
     return this.list[(at + by + this.list.length) % this.list.length];
   }
 
+  /** 按住分頁時先等等看，真的移動了才開始拖。 */
+  private press(tab: Tab, box: HTMLElement, down: PointerEvent) {
+    if (down.button !== 0 || (down.target as Element).closest(".close")) return;
+    const grab = down.clientX - box.getBoundingClientRect().left;
+    const held = new AbortController();
+    const { signal } = held;
+    const release = () => {
+      held.abort();
+      this.drop();
+    };
+    // 監聽整個視窗，滑鼠離開分頁列或視窗時也跟得到。
+    addEventListener("pointermove", (e) => {
+      // 在別處放開、沒收到通知時，不要一直黏著滑鼠。
+      if (!(e.buttons & 1)) return release();
+      if (this.drag) {
+        this.drag.x = e.clientX;
+        return;
+      }
+      if (Math.abs(e.clientX - down.clientX) < DRAG_START || !this.list.includes(tab)) return;
+      this.drag = { tab, grab, x: e.clientX };
+      // 重畫後原本按住的按鈕已經換掉，放開時就不會又變成點選。
+      if (samePath(tab.path, this.active)) this.render();
+      else this.onPick(tab);
+      this.follow();
+    }, { signal });
+    for (const type of ["pointerup", "pointercancel", "blur"]) addEventListener(type, release, { signal });
+  }
+
+  private follow() {
+    if (!this.drag) return;
+    const { left, right } = this.host.getBoundingClientRect();
+    if (this.drag.x < left + EDGE) this.host.scrollLeft -= 8;
+    if (this.drag.x > right - EDGE) this.host.scrollLeft += 8;
+    this.place();
+    requestAnimationFrame(() => this.follow());
+  }
+
+  /** 讓分頁跟著滑鼠；蓋過隔壁的一半就交換位置。 */
+  private place() {
+    const { tab, grab, x } = this.drag!;
+    let at = this.list.indexOf(tab);
+    const boxes = [...this.host.children] as HTMLElement[];
+    const box = boxes[at];
+    if (!box) return;
+    const width = box.offsetWidth;
+    const end = boxes.at(-1)!.offsetLeft + boxes.at(-1)!.offsetWidth;
+    const wanted = x - grab - this.host.getBoundingClientRect().left + this.host.scrollLeft;
+    const left = Math.max(0, Math.min(wanted, end - width));
+    const middle = (b: Element | null) => (b as HTMLElement).offsetLeft + (b as HTMLElement).offsetWidth / 2;
+    const from = at;
+    while (box.nextElementSibling && left + width > middle(box.nextElementSibling)) {
+      box.nextElementSibling.after(box);
+      at++;
+    }
+    while (box.previousElementSibling && left < middle(box.previousElementSibling)) {
+      box.previousElementSibling.before(box);
+      at--;
+    }
+    if (at !== from) {
+      this.list.splice(from, 1);
+      this.list.splice(at, 0, tab);
+    }
+    box.style.transform = `translateX(${left - box.offsetLeft}px)`;
+  }
+
+  private drop() {
+    if (!this.drag) return;
+    this.place();
+    this.drag = null;
+    this.update();
+  }
+
   save() {
     const list = this.list.map(({ path, root, view }) => ({ path, root, view }));
     localStorage.setItem(KEY, JSON.stringify({ list, active: this.active, root: this.root }));
@@ -145,6 +223,8 @@ export class Tabs {
       pick.setAttribute("aria-current", "page");
     }
     pick.addEventListener("click", () => this.onPick(tab));
+    box.classList.toggle("dragging", tab === this.drag?.tab);
+    box.addEventListener("pointerdown", (e) => this.press(tab, box, e));
     const close = document.createElement("button");
     close.type = "button";
     close.className = "close";
