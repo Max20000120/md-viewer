@@ -1,0 +1,54 @@
+import { DEFAULT_PALETTE, findPalette, type Palette, paletteVars } from "./palettes";
+
+export interface Settings {
+  theme: "system" | "light" | "dark";
+  /** 深色時用哪一組配色。 */
+  palette: string;
+  size: number;
+  width: number;
+  tree: boolean;
+  toc: boolean;
+}
+
+const KEY = "settings";
+const defaults: Settings = { theme: "system", palette: DEFAULT_PALETTE, size: 17, width: 46, tree: true, toc: true };
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+
+export const settings: Settings = { ...defaults, ...load() };
+
+function load(): Partial<Settings> {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+const clamp = (n: number, lo: number, hi: number, or: number) =>
+  Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : or;
+
+export const isDark = () => (settings.theme === "system" ? systemDark.matches : settings.theme === "dark");
+
+/** 目前的深色配色；淺色主題時是 null。 */
+export const activePalette = (): Palette | null => (isDark() ? findPalette(settings.palette) : null);
+
+export function applySettings(change: Partial<Settings> = {}) {
+  Object.assign(settings, change);
+  settings.size = clamp(settings.size, 12, 28, defaults.size);
+  settings.width = clamp(settings.width, 30, 90, defaults.width);
+  const root = document.documentElement;
+  const palette = activePalette();
+  root.dataset.theme = palette ? "dark" : "light";
+  for (const [name, color] of Object.entries(paletteVars(findPalette(settings.palette)))) {
+    if (palette) root.style.setProperty(`--${name}`, color);
+    else root.style.removeProperty(`--${name}`);
+  }
+  root.style.setProperty("--size", `${settings.size}px`);
+  root.style.setProperty("--measure", `${settings.width}em`);
+  document.body.classList.toggle("no-tree", !settings.tree);
+  document.body.classList.toggle("no-toc", !settings.toc);
+  localStorage.setItem(KEY, JSON.stringify(settings));
+}
+
+export const resetSize = () => applySettings({ size: defaults.size });
+export const onSystemTheme = (fn: () => void) => systemDark.addEventListener("change", fn);
