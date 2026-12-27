@@ -153,10 +153,12 @@ try {
   await send("Runtime.enable");
   const toast = `document.querySelector('#toast').textContent`;
   const charts = `document.querySelectorAll('#doc .mermaid svg').length`;
+  /** 在設定的主題選單選一項。 */
+  const pickTheme = (name) => js(`(() => { const s = document.querySelector('#theme'); s.value = ${JSON.stringify(name)}; s.dispatchEvent(new Event('change')); })()`);
   await until(`document.querySelector('#default-app').open`);
   await js(`document.querySelector('#default-app form button').click()`);
   await until(`${charts} === 4`);
-  await js(`document.querySelector('[data-theme-choice=dark]').click()`);
+  await pickTheme("石墨");
   writeFileSync(doc, text.replace("這一段會被修改", "這一段已經被修改"));
   check("匯出前畫面上有修改標示", await until(`!!document.querySelector('#doc .modified')`));
   await until(`${charts} === 4`);

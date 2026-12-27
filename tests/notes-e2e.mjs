@@ -126,13 +126,16 @@ const write = async (target, t) => {
 };
 const p = find("p", "每個月一次，輪流選書。");
 
+/** 在設定的主題選單選一項。 */
+const pickTheme = (name) => js(`(() => { const s = document.querySelector('#theme'); s.value = ${JSON.stringify(name)}; s.dispatchEvent(new Event('change')); })()`);
+
 try {
   await launch(doc, other, doc);
   await until(`document.querySelector('#doc h1')?.textContent === '讀書會企劃' && !!document.querySelector('.mermaid svg')`, 15000);
   // 第一次開啟的提醒在 e2e.mjs 檢查。
   await until(`document.querySelector('#default-app').open`);
   await js(`document.querySelector('#default-app form button').click()`);
-  await js(`document.querySelector('[data-theme-choice=light]').click()`);
+  await pickTheme("亮白");
 
   await move(p);
   check("平常滑鼠移過去什麼都不會出現", !(await js(adding)) && await js(`document.querySelector('#notes-bar').hidden && !document.querySelector('.note-target')`));
@@ -229,7 +232,7 @@ try {
   await until(`document.querySelector('#doc h1')?.textContent === '讀書會企劃'`);
   check("換分頁時，寫到一半的有存起來", (await js(cards)).startsWith("寫到一半就換分頁|"), await js(cards));
 
-  await js(`document.querySelector('[data-theme-choice=dark]').click()`);
+  await pickTheme("石墨");
   await sleep(300);
   await shot("n6-dark.png");
   await click(`document.querySelector('#toggle-notes')`);

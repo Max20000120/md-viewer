@@ -15,11 +15,11 @@ import { placeIcons } from "./icons";
 import { clearImages, decorateCode, decorateImages, drawCharts } from "./media";
 import { showNews } from "./news";
 import { NoteCards } from "./note-cards";
-import { palettes } from "./palettes";
+import { lightPalettes, palettes, paletteVars } from "./palettes";
 import { exportPdf } from "./pdf";
 import { assignHeadingIds, findAnchor, renderMarkdown } from "./render";
 import { clearSeen, docKey, loadSeen, pruneSeen, saveSeen, type Seen, when } from "./seen";
-import { activePalette, applySettings, isDark, onSystemTheme, resetSize, settings } from "./settings";
+import { activePalette, applySettings, onSystemTheme, resetSize, settings } from "./settings";
 import { baseName, samePath, type Tab, Tabs, type View } from "./tabs";
 import { FileTree, type TreeNode } from "./tree";
 import { Updater } from "./update";
@@ -609,22 +609,26 @@ $("toggle-toc").addEventListener("click", () => toggle("toc"));
 
 const sizeInput = $<HTMLInputElement>("size");
 const widthInput = $<HTMLInputElement>("width");
-const themeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-theme-choice]")];
 
-const swatches = palettes.map((p) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = p.name;
-  b.style.cssText = `background:${p.page};color:${p.ink};border-color:${p.line};--dot:${p.accent}`;
-  b.addEventListener("click", () => {
-    // 在淺色畫面點深色配色，就是想換成深色。
-    applySettings({ palette: p.name, ...(isDark() ? {} : { theme: "dark" }) });
-    syncControls();
-    repaint();
-  });
-  return b;
+// 每組配色一個選項，用自己的顏色顯示。
+const themeSelect = $<HTMLSelectElement>("theme");
+for (const [label, group] of [["淺色", lightPalettes], ["深色", palettes]] as const) {
+  const box = document.createElement("optgroup");
+  box.label = label;
+  for (const p of group) {
+    const { page, accent } = paletteVars(p);
+    const option = new Option(p.name);
+    option.style.cssText = `background:${page};color:${accent}`;
+    box.append(option);
+  }
+  themeSelect.append(box);
+}
+themeSelect.addEventListener("change", () => {
+  const { value } = themeSelect;
+  const light = lightPalettes.some((p) => p.name === value);
+  applySettings(light ? { theme: "light", light: value } : { theme: "dark", palette: value });
+  repaint();
 });
-$("palettes").append(...swatches);
 
 const autoUpdate = $<HTMLInputElement>("auto-update");
 autoUpdate.addEventListener("change", () => applySettings({ updates: autoUpdate.checked }));
@@ -639,10 +643,9 @@ remember.addEventListener("change", () => {
 function syncControls() {
   remember.checked = settings.remember;
   autoUpdate.checked = settings.updates;
-  swatches.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === activePalette()?.name)));
+  themeSelect.value = activePalette().name;
   sizeInput.value = String(settings.size);
   widthInput.value = String(settings.width);
-  themeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeChoice === settings.theme)));
   $("toggle-tree").setAttribute("aria-pressed", String(settings.tree));
   $("toggle-toc").setAttribute("aria-pressed", String(settings.toc));
 }
@@ -661,14 +664,10 @@ function repaint() {
   applySettings();
   void drawCharts(article, activePalette());
 }
-themeButtons.forEach((b) =>
-  b.addEventListener("click", () => {
-    applySettings({ theme: b.dataset.themeChoice as typeof settings.theme });
-    syncControls();
-    repaint();
-  }),
-);
-onSystemTheme(repaint);
+onSystemTheme(() => {
+  syncControls();
+  repaint();
+});
 
 $("change-next").addEventListener("click", () => stepChange(1));
 $("change-prev").addEventListener("click", () => stepChange(-1));
@@ -707,7 +706,7 @@ document.addEventListener("keydown", (e) => {
   if (key === "f3") return run(() => ($("find").hidden ? showFind() : finder.step(e.shiftKey ? -1 : 1)));
   if (key === "escape" && !$("find").hidden) return run(hideFind);
   if (document.querySelector("dialog[open]")) return;
-  if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input, textarea")) return;
+  if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input, select, textarea")) return;
   if (key === "n") run(() => stepChange(1));
   if (key === "p") run(() => stepChange(-1));
   if (key === "x") run(clearChanges);

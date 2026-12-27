@@ -86,6 +86,9 @@ async function launch(...args) {
   await send("Log.enable");
 }
 
+/** 在設定的主題選單選一項。 */
+const pickTheme = (name) => js(`(() => { const s = document.querySelector('#theme'); s.value = ${JSON.stringify(name)}; s.dispatchEvent(new Event('change')); })()`);
+
 try {
   const t0 = Date.now();
   await launch(doc);
@@ -106,7 +109,8 @@ try {
 
   check("雙擊方式開啟文件", await until(`document.querySelector('#doc h1')?.textContent === 'Markdown檢視器示範'`));
   console.log(`     啟動到看見內容約 ${Date.now() - t0} ms`);
-  await js(`document.querySelector('[data-theme-choice=light]').click()`);
+  check("還沒選過主題時，選單顯示目前的樣子", (await js(`document.querySelector('#theme').value`)) === (await js(`document.documentElement.dataset.theme === 'dark' ? '石墨' : '亮白'`)));
+  await pickTheme("亮白");
   const asking = `document.querySelector('#default-app').open`;
   check("第一次開啟時提醒設成預設程式", await until(asking));
   await sleep(300);
@@ -245,38 +249,39 @@ try {
 
   await js(`[...document.querySelectorAll('#tree .file')].find(b => b.textContent === '示範.md').click()`);
   await until(`document.querySelector('#doc h1')?.textContent === 'Markdown檢視器示範'`);
-  await js(`document.querySelector('[data-theme-choice=dark]').click()`);
+  await pickTheme("石墨");
   await sleep(1500);
   await js(`[...document.querySelectorAll('#doc h2')].find(h => h.textContent === '程式碼').scrollIntoView()`);
   await sleep(200);
   await shot("4-dark.png");
   check("深色主題會記住", JSON.parse(await js(`localStorage.getItem('settings')`)).theme === "dark");
   // 逐組切換配色，確認背景、文字和圖表都真的換了
-  const names = await js(`[...document.querySelectorAll('#palettes button')].map(b => b.textContent)`);
+  const names = await js(`[...document.querySelectorAll('#theme option')].map(o => o.value)`);
   const seen = new Set();
   const bad = [];
   for (const name of names) {
+    await pickTheme(name);
     const r = await js(`(async () => {
-      const b = [...document.querySelectorAll('#palettes button')].find(b => b.textContent === ${JSON.stringify(name)});
-      b.click();
-      const want = getComputedStyle(b), body = getComputedStyle(document.body);
+      const want = getComputedStyle(document.querySelector('#theme').selectedOptions[0]), body = getComputedStyle(document.body);
       const old = Date.now();
       const border = () => getComputedStyle(document.querySelector('.mermaid svg .node polygon, .mermaid svg .node rect')).stroke;
       const accent = getComputedStyle(document.querySelector('#doc a')).color;
       while (border() !== accent && Date.now() - old < 3000) await new Promise(r => setTimeout(r, 30));
-      return { ok: want.backgroundColor === body.backgroundColor && want.color === body.color, chart: border() === accent, id: body.backgroundColor + body.color + accent, pressed: document.querySelectorAll('#palettes [aria-pressed=true]').length };
+      return { ok: want.backgroundColor === body.backgroundColor && want.color === accent, chart: border() === accent, id: body.backgroundColor + body.color + accent };
     })()`);
     seen.add(r.id);
-    if (!r.ok || !r.chart || r.pressed !== 1) bad.push([name, r]);
+    if (!r.ok || !r.chart) bad.push([name, r]);
     if (["Rosé Pine", "京都抹茶", "暖桃"].includes(name)) {
       await js(`document.querySelector('#look').${name === "Rosé Pine" ? "showPopover" : "hidePopover"}()`);
       await sleep(150);
       await shot(`6-${names.indexOf(name) + 1}.png`);
     }
   }
-  check("19 組配色都能切換，圖表跟著換", names.length === 19 && seen.size === 19 && !bad.length, bad);
-  await js(`document.querySelector('[data-theme-choice=light]').click()`);
-  check("淺色主題不受配色影響", (await js(`getComputedStyle(document.body).backgroundColor`)) === "rgb(255, 255, 255)");
+  check("50 組配色都能切換，圖表跟著換", names.length === 50 && seen.size === 50 && !bad.length, bad);
+  await pickTheme("亮白");
+  await js(`location.reload()`);
+  await until(`!!document.querySelector('.mermaid svg')`);
+  check("選淺色後重開也記得", (await js(`document.querySelector('#theme').value + document.documentElement.dataset.theme + getComputedStyle(document.body).color`)) === "亮白lightrgb(20, 24, 31)");
   // 模擬從舊版更新上來：留有檢查更新的紀錄，但沒看過這一版的說明
   check("第一次安裝不跳更新說明", !(await js(`document.querySelector('#news').open`)));
   await js(`localStorage.removeItem('seen-version'); localStorage.removeItem('asked-default'); localStorage.setItem('update', JSON.stringify({ checkedAt: Date.now() })); location.reload()`);

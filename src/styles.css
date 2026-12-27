@@ -80,18 +80,13 @@ button[aria-pressed="true"] { color: var(--accent); }
 .row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
 .row > span { flex: none; color: var(--soft); }
 .row input { flex: 1; min-width: 0; accent-color: var(--accent); }
+#theme { flex: 1; min-width: 0; padding: 5px 8px; font: inherit; color: inherit; background: var(--side); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
 .group { display: inline-flex; gap: 4px; }
-.label { margin: 8px 0 6px; color: var(--soft); }
-#palettes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
-#palettes button { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid; font-size: 13px; white-space: nowrap; }
-#palettes button::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
-#palettes button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
 #about { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
 #about input { flex: none; width: 16px; height: 16px; margin-left: auto; }
 #update-status { flex: 1; text-align: right; }
 #default-status { flex: 1; text-align: right; }
 #check-update, #default-set { flex: none; border: 1px solid var(--line); }
-#themes button[aria-pressed="true"] { background: var(--hover); }
 
 #tree { grid-area: tree; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--side); border-right: 1px solid var(--line); }
 #tree-root { flex: none; padding: 10px 12px 6px; color: var(--soft); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -255,9 +250,13 @@ tr.note .note-card { position: sticky; left: 6px; width: 0; min-width: min(max(1
 .hljs-comment, .hljs-quote { color: var(--hl-note); }
 .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-meta .hljs-keyword { color: var(--hl-key); }
 .hljs-string, .hljs-regexp, .hljs-addition, .hljs-template-tag { color: var(--hl-str); }
-.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-variable, .hljs-template-variable, .hljs-meta { color: var(--hl-num); }
-.hljs-title, .hljs-section, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-built_in, .hljs-selector-class, .hljs-selector-id { color: var(--hl-name); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-meta { color: var(--hl-num); }
+.hljs-variable, .hljs-template-variable { color: var(--hl-param, var(--hl-num)); }
+.hljs-params { color: var(--hl-param, inherit); }
+.hljs-title, .hljs-section, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-selector-class, .hljs-selector-id { color: var(--hl-name); }
+.hljs-built_in { color: var(--hl-type, var(--hl-name)); }
 .hljs-deletion { color: var(--del); }
+.hljs-params .hljs-attr { color: var(--hl-param, var(--hl-name)); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: 700; }
 
@@ -276,7 +275,7 @@ tr.note .note-card { position: sticky; left: 6px; width: 0; min-width: min(max(1
 }
 
 /* ── 匯出 PDF ── */
-#sheet { display: none; color: var(--ink); }
+#sheet { display: none; color: var(--ink); --hl-type: initial; --hl-param: initial; }
 @media print {
   /* 深色配色寫在 :root 的 style 裡，要 !important 才蓋得過；紙一律是白的 */
   :root:has(body.exporting) { color-scheme: light !important; }

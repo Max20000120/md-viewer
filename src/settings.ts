@@ -1,9 +1,12 @@
-import { DEFAULT_PALETTE, findPalette, type Palette, paletteVars } from "./palettes";
+import { DEFAULT_PALETTE, findPalette, lightPalettes, type Palette, paletteVars } from "./palettes";
 
 export interface Settings {
+  /** 選過主題之前是 system，跟著 Windows 的深淺色。 */
   theme: "system" | "light" | "dark";
   /** 深色時用哪一組配色。 */
   palette: string;
+  /** 淺色時用哪一組配色。 */
+  light: string;
   size: number;
   width: number;
   tree: boolean;
@@ -15,7 +18,7 @@ export interface Settings {
 }
 
 const KEY = "settings";
-const defaults: Settings = { theme: "system", palette: DEFAULT_PALETTE, size: 17, width: 46, tree: true, toc: true, updates: true, remember: true };
+const defaults: Settings = { theme: "system", palette: DEFAULT_PALETTE, light: lightPalettes[0].name, size: 17, width: 46, tree: true, toc: true, updates: true, remember: true };
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 
 export const settings: Settings = { ...defaults, ...load() };
@@ -33,18 +36,18 @@ const clamp = (n: number, lo: number, hi: number, or: number) =>
 
 export const isDark = () => (settings.theme === "system" ? systemDark.matches : settings.theme === "dark");
 
-/** 目前的深色配色；淺色主題時是 null。 */
-export const activePalette = (): Palette | null => (isDark() ? findPalette(settings.palette) : null);
+/** 目前的配色。 */
+export const activePalette = (): Palette =>
+  isDark() ? findPalette(settings.palette) : (lightPalettes.find((p) => p.name === settings.light) ?? lightPalettes[0]);
 
 export function applySettings(change: Partial<Settings> = {}) {
   Object.assign(settings, change);
   settings.size = clamp(settings.size, 12, 28, defaults.size);
   settings.width = clamp(settings.width, 30, 90, defaults.width);
   const root = document.documentElement;
-  const palette = activePalette();
-  root.dataset.theme = palette ? "dark" : "light";
-  for (const [name, color] of Object.entries(paletteVars(findPalette(settings.palette)))) {
-    if (palette) root.style.setProperty(`--${name}`, color);
+  root.dataset.theme = isDark() ? "dark" : "light";
+  for (const [name, color] of Object.entries(paletteVars(activePalette()))) {
+    if (color) root.style.setProperty(`--${name}`, color);
     else root.style.removeProperty(`--${name}`);
   }
   root.style.setProperty("--size", `${settings.size}px`);

@@ -6,7 +6,7 @@
 
 **[下載最新版](https://github.com/Max20000120/md-viewer/releases/latest)**　·　[更新紀錄](CHANGELOG.md)
 
-![檔案更新後，改過的段落和表格列會標成橘色](docs/修改標示.png)
+![檔案更新後，改過的段落和表格列會標成橘色，也可以在段落下面寫意見給 AI](docs/修改標示.png)
 
 ## 特色
 
@@ -18,11 +18,11 @@
 - **整個資料夾一起看**：左邊是檔案清單，可以搜尋檔名和內文
 - **表格、程式碼、Mermaid 圖表**都能直接顯示
 - **中文排版**：中英文之間自動留空隙，也能讀舊的 Big5 檔案
-- **19 組深色配色**，字級和行寬可以調整
+- **12 組淺色和 38 組深色配色**，字級和行寬可以調整
 - **匯出 PDF**：A4 大小，有頁碼和書籤，深色主題也會印成白底
 - **保護隱私**：文件裡的網路圖片要點了才會載入，腳本一律不執行
 
-![深色配色和設定選單](docs/深色配色.png)
+![深色主題和設定選單](docs/深色配色.png)
 
 ## 安裝
 
@@ -71,4 +71,4 @@
 
 用 [Tauri](https://tauri.app/)、TypeScript 和 Rust 寫成。建置和發版方式請看[開發說明](docs/開發說明.md)。
 
-圖示來自 [Lucide](https://lucide.dev/)（[授權](public/licenses/lucide.txt)）。
+圖示來自 [Lucide](https://lucide.dev/)（[授權](public/licenses/lucide.txt)）。GitHub、Dracula、Nord 等主題的配色來自各自的作者（[來源和授權](public/licenses/themes.txt)）。
