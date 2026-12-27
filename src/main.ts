@@ -7,6 +7,7 @@ import { open as pick } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { ChangeMarks } from "./changes";
+import { DefaultApp } from "./default-app";
 import { collectUnits, type Diff, diffUnits, sameUnits, snapshot, type Unit } from "./diff";
 import { Finder } from "./find";
 import { FolderFind } from "./folder-find";
@@ -92,6 +93,16 @@ const updater = new Updater(
   toast,
   () => docPath || null,
 );
+
+const defaultApp = new DefaultApp(
+  { dialog: $<HTMLDialogElement>("default-app"), go: $("default-go"), status: $("default-status"), set: $("default-set") },
+  () => docPath,
+  toast,
+);
+$("look").addEventListener("toggle", (e) => {
+  if ((e as ToggleEvent).newState === "open") void defaultApp.refresh();
+});
+$("default-set").addEventListener("click", () => $("look").hidePopover());
 
 // ── 開檔與更新 ────────────────────────────────────────
 
@@ -695,7 +706,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (key === "f3") return run(() => ($("find").hidden ? showFind() : finder.step(e.shiftKey ? -1 : 1)));
   if (key === "escape" && !$("find").hidden) return run(hideFind);
-  if ($<HTMLDialogElement>("news").open) return;
+  if (document.querySelector("dialog[open]")) return;
   if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input, textarea")) return;
   if (key === "n") run(() => stepChange(1));
   if (key === "p") run(() => stepChange(-1));
@@ -739,7 +750,11 @@ async function start() {
   addEventListener("focus", () => void checkAllTabs());
   void checkAllTabs().then(pruneSeen);
   const version = await getVersion();
-  showNews($<HTMLDialogElement>("news"), version);
+  const news = $<HTMLDialogElement>("news");
+  showNews(news, version);
+  // 剛更新完的話，看完更新說明再問。
+  if (news.open) news.addEventListener("close", () => void defaultApp.ask(), { once: true });
+  else void defaultApp.ask();
   await updater.start(version);
 }
 void start();

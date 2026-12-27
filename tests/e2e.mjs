@@ -107,6 +107,11 @@ try {
   check("雙擊方式開啟文件", await until(`document.querySelector('#doc h1')?.textContent === 'Markdown檢視器示範'`));
   console.log(`     啟動到看見內容約 ${Date.now() - t0} ms`);
   await js(`document.querySelector('[data-theme-choice=light]').click()`);
+  const asking = `document.querySelector('#default-app').open`;
+  check("第一次開啟時提醒設成預設程式", await until(asking));
+  await sleep(300);
+  await shot("0-default.png");
+  await js(`document.querySelector('#default-app form button').click()`);
   check("檔案樹列出兩份文件", await until(`document.querySelectorAll('#tree .file').length === 2`));
   check("目前文件有標示", await js(`document.querySelector('#tree .active')?.textContent`) === "示範.md");
   check("目錄", (await js(`document.querySelectorAll('#toc button').length`)) === 7, await js(`document.querySelector('#toc').innerText`));
@@ -274,14 +279,18 @@ try {
   check("淺色主題不受配色影響", (await js(`getComputedStyle(document.body).backgroundColor`)) === "rgb(255, 255, 255)");
   // 模擬從舊版更新上來：留有檢查更新的紀錄，但沒看過這一版的說明
   check("第一次安裝不跳更新說明", !(await js(`document.querySelector('#news').open`)));
-  await js(`localStorage.removeItem('seen-version'); localStorage.setItem('update', JSON.stringify({ checkedAt: Date.now() })); location.reload()`);
+  await js(`localStorage.removeItem('seen-version'); localStorage.removeItem('asked-default'); localStorage.setItem('update', JSON.stringify({ checkedAt: Date.now() })); location.reload()`);
   check("更新後跳出說明", await until(`document.querySelector('#news')?.open && document.querySelectorAll('#news li').length > 0`));
   await until(`!!document.querySelector('.mermaid svg')`);
   await shot("9-news.png");
+  check("看完更新說明才問預設程式", !(await js(asking)));
   await js(`document.querySelector('#news button').click()`);
+  check("接著問預設程式", await until(asking));
+  await js(`document.querySelector('#default-app form button').click()`);
   await js(`location.reload()`);
   await until(`document.querySelector('#version')?.textContent`);
-  check("看過就不再跳", !(await js(`document.querySelector('#news').open`)));
+  await sleep(500);
+  check("看過就不再跳", !(await js(`document.querySelector('#news').open || document.querySelector('#default-app').open`)));
 
   // 分頁
   const tabNames = `[...document.querySelectorAll('.tab .pick')].map(b => b.textContent).join('|')`;
@@ -438,6 +447,7 @@ try {
   check("有存下看過的版本", (await js(stored)) >= 2, await js(stored));
   await js(`document.querySelector('#show-look').click()`);
   await sleep(200);
+  check("齒輪裡可以設為預設", await until(`!document.querySelector('#default-set').hidden && document.querySelector('#default-set').offsetWidth > 0`));
   await shot("14-setting.png");
   await js(`document.querySelector('#remember').click()`);
   await sleep(300);

@@ -33,6 +33,7 @@
       <label class="row"><span>行寬</span><input id="width" type="range" min="30" max="90" step="2" /></label>
       <div id="about">
         <label class="row" title="把看過的內容存在這台電腦，下次打開才標得出改了哪裡。取消勾選會一併刪掉已經存的內容。"><span>關掉後記住看過的版本</span><input id="remember" type="checkbox" /></label>
+        <div class="row"><span>雙擊 .md 用這裡開啟</span><span id="default-status"></span><button id="default-set" type="button">設為預設</button></div>
         <label class="row"><span>自動檢查更新</span><input id="auto-update" type="checkbox" /></label>
         <div class="row"><span id="version"></span><span id="update-status" role="status"></span><button id="check-update" type="button">檢查更新</button></div>
       </div>
@@ -95,7 +96,19 @@
       <button id="update-skip" type="button" title="這一版不再提醒">這版略過</button>
     </div>
 
-    <dialog id="news" aria-labelledby="news-title">
+    <dialog id="default-app" class="dialog" aria-labelledby="default-title">
+      <h2 id="default-title">以後雙擊 .md 檔，都用這裡開啟？</h2>
+      <p>按「去設定」後，Windows 會跳出一個視窗：</p>
+      <ol>
+        <li>選「Markdown檢視器」</li>
+        <li>勾選「一律使用此應用程式來開啟 .md 檔案」</li>
+        <li>按「確定」</li>
+      </ol>
+      <p class="hint">Windows 11 沒有勾選框，選好後按「一律」。之後想改，可以按右上角的齒輪。</p>
+      <form method="dialog"><button>不用了</button><button id="default-go" type="button" autofocus>去設定</button></form>
+    </dialog>
+
+    <dialog id="news" class="dialog" aria-labelledby="news-title">
       <h2 id="news-title"></h2>
       <div class="news-list"></div>
       <form method="dialog"><button autofocus>知道了</button></form>

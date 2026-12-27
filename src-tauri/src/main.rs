@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod default_app;
 mod docs;
 mod images;
 mod pdf;
@@ -87,6 +88,16 @@ fn write_pdf(window: WebviewWindow, chosen: State<pdf::Chosen>) -> Result<(), St
     pdf::write(&window, &chosen)
 }
 
+#[tauri::command(async)]
+fn is_default_app() -> bool {
+    default_app::is_default()
+}
+
+#[tauri::command(async)]
+fn choose_default_app(window: WebviewWindow, doc: Option<PathBuf>) -> Result<(), String> {
+    default_app::choose(&window, doc)
+}
+
 #[tauri::command]
 async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     update::check(&app).await
@@ -142,6 +153,8 @@ fn main() {
             watch_paths,
             choose_pdf,
             write_pdf,
+            is_default_app,
+            choose_default_app,
             check_update,
             install_update
         ])

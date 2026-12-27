@@ -129,6 +129,9 @@ const p = find("p", "每個月一次，輪流選書。");
 try {
   await launch(doc, other, doc);
   await until(`document.querySelector('#doc h1')?.textContent === '讀書會企劃' && !!document.querySelector('.mermaid svg')`, 15000);
+  // 第一次開啟的提醒在 e2e.mjs 檢查。
+  await until(`document.querySelector('#default-app').open`);
+  await js(`document.querySelector('#default-app form button').click()`);
   await js(`document.querySelector('[data-theme-choice=light]').click()`);
 
   await move(p);

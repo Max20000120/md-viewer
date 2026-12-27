@@ -153,6 +153,8 @@ try {
   await send("Runtime.enable");
   const toast = `document.querySelector('#toast').textContent`;
   const charts = `document.querySelectorAll('#doc .mermaid svg').length`;
+  await until(`document.querySelector('#default-app').open`);
+  await js(`document.querySelector('#default-app form button').click()`);
   await until(`${charts} === 4`);
   await js(`document.querySelector('[data-theme-choice=dark]').click()`);
   writeFileSync(doc, text.replace("這一段會被修改", "這一段已經被修改"));

@@ -19,6 +19,8 @@ ureq = "3"
 # 匯出 PDF 用；版本要跟 tauri 用的一樣。
 webview2-com = "0.39"
 windows-core = "0.62"
+# 查詢和設定 .md 的預設程式。
+windows = { version = "0.62", features = ["Win32_System_Com", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 base64 = "0.23"
 # 只發 NSIS 安裝檔，不需要解壓縮功能。
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
