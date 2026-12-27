@@ -21,6 +21,10 @@ const stop = (message) => {
 };
 
 if (!existsSync(KEY)) stop(`找不到簽章金鑰 ${KEY}，請從備份放回來`);
+// 更新後的小視窗會顯示這一段，發佈說明也用同一段。
+const section = readFileSync("CHANGELOG.md", "utf8").split(/^## /m).find((part) => part.split(/\r?\n/)[0].trim() === version);
+const notes = section?.split(/\r?\n/).slice(1).join("\n").trim();
+if (!notes) stop(`CHANGELOG.md 還沒寫 ${version} 改了什麼`);
 if (publish) {
   // 公開的安裝檔要跟 GitHub 上的原始碼一致。
   if (ask("git", "status", "--porcelain")) stop("還有沒存進 git 的修改");
@@ -69,5 +73,5 @@ if (!publish) {
 } else {
   const head = ask("git", "rev-parse", "HEAD");
   const files = [name, "latest.json"].map((f) => join(OUT, f));
-  console.log(ask("gh", "release", "create", tag, ...files, "--repo", REPO, "--target", head, "--title", version, "--generate-notes"));
+  console.log(ask("gh", "release", "create", tag, ...files, "--repo", REPO, "--target", head, "--title", version, "--notes", notes));
 }

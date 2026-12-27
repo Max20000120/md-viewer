@@ -1,6 +1,33 @@
 # Markdown檢視器
 
-專門用來**看** Markdown 的 Windows 程式，不會改動你的檔案。適合看 AI 產生、會一直更新的文件：檔案一變畫面就更新，並標出改了哪裡。
+專門用來**看** Markdown 的 Windows 程式，不會改動你的檔案。
+
+適合看 AI 產生、會一直更新的文件：檔案一變畫面就更新，並標出改了哪裡。
+
+**[下載最新版](https://github.com/Max20000120/md-viewer/releases/latest)**　·　[更新紀錄](CHANGELOG.md)
+
+![檔案更新後，改過的段落和表格列會標成橘色](docs/修改標示.png)
+
+## 特色
+
+- **標出修改**：綠色是新增，橘色是修改，紅色小標籤是刪除，按 `N` 就跳到下一處
+- **自動更新畫面**：別的程式一存檔就重新顯示，閱讀位置不會跑掉
+- **整個資料夾一起看**：左邊是檔案清單，可以搜尋檔名和內文
+- **表格、程式碼、Mermaid 圖表**都能直接顯示
+- **中文排版**：中英文之間自動留空隙，也能讀舊的 Big5 檔案
+- **19 組深色配色**，字級和行寬可以調整
+- **保護隱私**：文件裡的網路圖片要點了才會載入，腳本一律不執行
+
+![深色配色和設定選單](docs/深色配色.png)
+
+## 安裝
+
+適用 Windows 10 和 11（64 位元）。
+
+1. 到[下載頁面](https://github.com/Max20000120/md-viewer/releases/latest)，下載檔名結尾是 `x64-setup.exe` 的檔案。
+2. 執行安裝檔，不需要系統管理員權限。
+
+安裝檔沒有購買程式碼簽章憑證，Windows 可能會跳出藍色警告。確認檔案是從這裡下載的，再按「其他資訊」→「仍要執行」。
 
 ## 操作
 
@@ -13,50 +40,18 @@
 | 看完了，清除標示 | `X` |
 | 字級 | `Ctrl` 加 `+`、`-`、`0` |
 | 重新讀取檔案和圖片 | `F5` |
-| 換主題和配色 | 右上角的齒輪，深色有 19 組配色 |
+| 換主題和配色 | 右上角的齒輪 |
 
-綠色是新增，橘色是修改，紅色小標籤是刪除（滑鼠移上去看原文）。標示是跟「上次按看完了」時比較，關掉程式後重新計算。
+修改標示是跟「上次按看完了」時比較，滑鼠移到紅色小標籤上可以看刪掉的原文。關掉程式後會重新計算。
 
 ## 更新
 
-開啟後會自動檢查新版，一天最多一次；有新版時上方會提醒，按「更新」才會下載安裝，完成後回到原本的文件。安裝會關閉程式，修改標示會重新計算，所以想看完再更新也可以。
+開啟後會自動檢查新版，沒有新版時一天最多查一次。有新版時上方會提醒，按「更新」才會下載安裝，完成後回到原本的文件，並說明這一版改了什麼。
 
 檢查時會連到 GitHub，不會送出你的文件或檔名。不想要的話，在右上角的齒輪關掉「自動檢查更新」，需要時再按「檢查更新」。
 
 ## 開發
 
-需要 Node.js、Rust 和 Visual Studio C++ 編譯工具。
+用 [Tauri](https://tauri.app/)、TypeScript 和 Rust 寫成。建置和發版方式請看[開發說明](docs/開發說明.md)。
 
-```powershell
-npm install
-npm run tauri dev
-npm test
-npm run tauri build
-```
-
-安裝檔會在 `src-tauri/target/release/bundle/nsis/`。
-
-- `src/render.ts`：Markdown 轉換與安全過濾
-- `src/diff.ts`、`src/changes.ts`：比對與標示修改
-- `src/palettes.ts`：深色配色，加一行就多一組
-- `src/find.ts`、`src/folder-find.ts`：文件內搜尋、資料夾搜尋
-- `src/update.ts`、`src-tauri/src/update.rs`：檢查和安裝更新
-- `src/main.ts`：視窗操作
-- `src-tauri/src/`：讀檔、檔案樹、資料夾搜尋、圖片、監看變動
-
-### 發佈新版
-
-版本號只寫在 `package.json`。需要登入過的 `gh`，以及放在使用者資料夾 `.tauri/md-viewer.key` 的簽章金鑰。
-
-```powershell
-npm version 0.1.4 --no-git-tag-version
-npm run release
-```
-
-這樣只會在 `release/` 產生安裝檔。試過沒問題，把修改存進 git 並推上去後，再公開：
-
-```powershell
-npm run release -- --publish
-```
-
-金鑰要另外備份，而且不能放進 git。弄丟的話，已經安裝的程式就無法再自動更新。
+圖示來自 [Lucide](https://lucide.dev/)（[授權](public/licenses/lucide.txt)）。

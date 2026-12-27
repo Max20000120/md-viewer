@@ -82,6 +82,12 @@
       <button id="update-skip" type="button" title="這一版不再提醒">這版略過</button>
     </div>
 
+    <dialog id="news" aria-labelledby="news-title">
+      <h2 id="news-title"></h2>
+      <div class="news-list"></div>
+      <form method="dialog"><button autofocus>知道了</button></form>
+    </dialog>
+
     <div id="drop" hidden>放開就會開啟</div>
     <div id="toast" role="alert" hidden></div>
     <script type="module" src="/src/main.ts"></script>

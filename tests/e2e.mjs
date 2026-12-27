@@ -263,6 +263,16 @@ try {
   check("19 組配色都能切換，圖表跟著換", names.length === 19 && seen.size === 19 && !bad.length, bad);
   await js(`document.querySelector('[data-theme-choice=light]').click()`);
   check("淺色主題不受配色影響", (await js(`getComputedStyle(document.body).backgroundColor`)) === "rgb(255, 255, 255)");
+  // 模擬從舊版更新上來：留有檢查更新的紀錄，但沒看過這一版的說明
+  check("第一次安裝不跳更新說明", !(await js(`document.querySelector('#news').open`)));
+  await js(`localStorage.removeItem('seen-version'); localStorage.setItem('update', JSON.stringify({ checkedAt: Date.now() })); location.reload()`);
+  check("更新後跳出說明", await until(`document.querySelector('#news')?.open && document.querySelectorAll('#news li').length > 0`));
+  await until(`!!document.querySelector('.mermaid svg')`);
+  await shot("9-news.png");
+  await js(`document.querySelector('#news button').click()`);
+  await js(`location.reload()`);
+  await until(`document.querySelector('#version')?.textContent`);
+  check("看過就不再跳", !(await js(`document.querySelector('#news').open`)));
   await js(`location.href = 'https://example.com/'`);
   await sleep(500);
   check("視窗不會被帶去別的網站", /tauri\.localhost/.test(await js(`location.href`)));

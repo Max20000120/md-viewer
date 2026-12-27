@@ -1,4 +1,3 @@
-import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -48,8 +47,8 @@ export class Updater {
     els.check.addEventListener("click", () => void this.checkNow());
   }
 
-  async start() {
-    this.els.version.textContent = `版本 ${await getVersion()}`;
+  async start(version: string) {
+    this.els.version.textContent = `版本 ${version}`;
     await listen<number>("update-progress", (e) => {
       if (this.busy) this.els.text.textContent = e.payload < 100 ? `下載中 ${e.payload}%` : "準備安裝…";
     });

@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -11,6 +12,7 @@ import { Finder } from "./find";
 import { FolderFind } from "./folder-find";
 import { placeIcons } from "./icons";
 import { clearImages, decorateCode, decorateImages, drawCharts } from "./media";
+import { showNews } from "./news";
 import { palettes } from "./palettes";
 import { assignHeadingIds, findAnchor, renderMarkdown } from "./render";
 import { activePalette, applySettings, isDark, onSystemTheme, resetSize, settings } from "./settings";
@@ -491,6 +493,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (key === "f3") return run(() => ($("find").hidden ? showFind() : finder.step(e.shiftKey ? -1 : 1)));
   if (key === "escape" && !$("find").hidden) return run(hideFind);
+  if ($<HTMLDialogElement>("news").open) return;
   if (ctrl || e.altKey || e.isComposing || (e.target as Element).closest("input")) return;
   if (key === "n") run(() => stepChange(1));
   if (key === "p") run(() => stepChange(-1));
@@ -516,6 +519,8 @@ async function start() {
   });
   const path = await invoke<string | null>("startup_path");
   if (path) await openPath(path);
-  await updater.start();
+  const version = await getVersion();
+  showNews($<HTMLDialogElement>("news"), version);
+  await updater.start(version);
 }
 void start();
