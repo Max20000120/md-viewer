@@ -71,6 +71,10 @@ button[aria-pressed="true"] { color: var(--accent); }
 #palettes button { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid; font-size: 13px; white-space: nowrap; }
 #palettes button::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); }
 #palettes button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+#about { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+#about input { flex: none; width: 16px; height: 16px; margin-left: auto; }
+#update-status { flex: 1; text-align: right; }
+#check-update { flex: none; border: 1px solid var(--line); }
 #themes button[aria-pressed="true"] { background: var(--hover); }
 
 #tree { grid-area: tree; display: flex; flex-direction: column; min-width: 0; overflow: hidden; background: var(--side); border-right: 1px solid var(--line); }
@@ -108,7 +112,7 @@ button[aria-pressed="true"] { color: var(--accent); }
 #empty button { border: 1px solid var(--line); padding: 8px 16px; }
 #notice { position: sticky; top: 0; z-index: 2; padding: 8px 20px; background: var(--mod-bg); color: var(--ink); border-bottom: 1px solid var(--mod); }
 
-#find, #changes { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003; }
+#find, #changes, #update { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003; }
 #find { top: 54px; right: 262px; }
 body.no-toc #find { right: 22px; }
 #find input { width: 220px; padding: 5px 8px; font: inherit; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 6px; }
@@ -117,6 +121,10 @@ body.no-toc #find { right: 22px; }
 body.no-toc #changes { right: 22px; }
 #changes-count { padding: 0 8px; font-variant-numeric: tabular-nums; }
 #change-clear { color: var(--accent); font-weight: 600; }
+#update { top: 54px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+#find:not([hidden]) ~ #update { display: none; } /* 搜尋列在同一個高度，先讓位 */
+#update-text { padding: 0 8px; font-variant-numeric: tabular-nums; }
+#update-install { color: var(--accent); font-weight: 600; }
 #drop { position: fixed; inset: 12px; z-index: 9; display: grid; place-content: center; font-size: 22px; background: color-mix(in srgb, var(--page) 88%, transparent); border: 2px dashed var(--accent); border-radius: 14px; }
 #toast { position: fixed; z-index: 10; bottom: 24px; left: 50%; transform: translateX(-50%); max-width: 80vw; padding: 10px 18px; background: var(--ink); color: var(--page); border-radius: 8px; }
 
@@ -207,6 +215,6 @@ body.no-toc #changes { right: 22px; }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 3px solid var(--accent); } }
 @media print {
   body { display: block; overflow: visible; }
-  #bar, #tree, #toc, #find, #changes, #toast { display: none !important; }
+  #bar, #tree, #toc, #find, #changes, #update, #toast { display: none !important; }
   #scroll { overflow: visible; }
 }

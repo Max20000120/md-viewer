@@ -15,6 +15,7 @@ import { palettes } from "./palettes";
 import { assignHeadingIds, findAnchor, renderMarkdown } from "./render";
 import { activePalette, applySettings, isDark, onSystemTheme, resetSize, settings } from "./settings";
 import { FileTree, type TreeNode } from "./tree";
+import { Updater } from "./update";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const scroller = $("scroll");
@@ -55,6 +56,20 @@ function notice(message: string) {
   $("notice").textContent = message;
   $("notice").hidden = !message;
 }
+
+const updater = new Updater(
+  {
+    box: $("update"),
+    text: $("update-text"),
+    install: $<HTMLButtonElement>("update-install"),
+    skip: $<HTMLButtonElement>("update-skip"),
+    version: $("version"),
+    status: $("update-status"),
+    check: $<HTMLButtonElement>("check-update"),
+  },
+  () => settings.updates,
+  toast,
+);
 
 // ── 開檔與更新 ────────────────────────────────────────
 
@@ -412,7 +427,11 @@ const swatches = palettes.map((p) => {
 });
 $("palettes").append(...swatches);
 
+const autoUpdate = $<HTMLInputElement>("auto-update");
+autoUpdate.addEventListener("change", () => applySettings({ updates: autoUpdate.checked }));
+
 function syncControls() {
+  autoUpdate.checked = settings.updates;
   swatches.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === activePalette()?.name)));
   sizeInput.value = String(settings.size);
   widthInput.value = String(settings.width);
@@ -497,5 +516,6 @@ async function start() {
   });
   const path = await invoke<string | null>("startup_path");
   if (path) await openPath(path);
+  await updater.start();
 }
 void start();

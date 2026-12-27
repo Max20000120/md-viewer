@@ -3,6 +3,7 @@
 mod docs;
 mod images;
 mod search;
+mod update;
 mod watch;
 
 use std::path::{Path, PathBuf};
@@ -77,6 +78,17 @@ fn watch_paths(
     watch::start(app, &state, doc.map(PathBuf::from), root.map(PathBuf::from))
 }
 
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    update::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle, pending: State<'_, Pending>) -> Result<(), String> {
+    let reopen = pending.0.lock().unwrap().clone();
+    update::install(&app, reopen).await
+}
+
 /// 從命令列參數找出第一個檔案或資料夾（雙擊 .md 時 Windows 就是這樣傳進來的）。
 fn path_from_args(args: &[String], cwd: &Path) -> Option<String> {
     args.iter()
@@ -100,6 +112,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Pending::default())
         .manage(watch::Watching::default())
         .manage(search::Latest::default())
@@ -111,7 +124,9 @@ fn main() {
             search_tree,
             read_image,
             fetch_image,
-            watch_paths
+            watch_paths,
+            check_update,
+            install_update
         ])
         .setup(|app| {
             let args: Vec<String> =

@@ -29,6 +29,10 @@
       <div id="palettes" role="group" aria-label="深色配色"></div>
       <label class="row"><span>字級</span><input id="size" type="range" min="12" max="28" step="1" /></label>
       <label class="row"><span>行寬</span><input id="width" type="range" min="30" max="90" step="2" /></label>
+      <div id="about">
+        <label class="row"><span>自動檢查更新</span><input id="auto-update" type="checkbox" /></label>
+        <div class="row"><span id="version"></span><span id="update-status" role="status"></span><button id="check-update" type="button">檢查更新</button></div>
+      </div>
     </div>
 
     <nav id="tree" aria-label="檔案">
@@ -70,6 +74,12 @@
       <button id="change-prev" type="button" title="上一處修改（P）" aria-label="上一處修改" data-icon="chevron-up"></button>
       <button id="change-next" type="button" title="下一處修改（N）" aria-label="下一處修改" data-icon="chevron-down"></button>
       <button id="change-clear" type="button" title="清除標示（X）" data-icon="check">看完了</button>
+    </div>
+
+    <div id="update" role="status" hidden>
+      <span id="update-text"></span>
+      <button id="update-install" type="button" title="下載並安裝，完成後會重新開啟">更新</button>
+      <button id="update-skip" type="button" title="這一版不再提醒">這版略過</button>
     </div>
 
     <div id="drop" hidden>放開就會開啟</div>
