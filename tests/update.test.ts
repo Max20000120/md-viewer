@@ -17,7 +17,7 @@ function setup(enabled = true) {
   };
   els.box.hidden = true;
   const fail = vi.fn();
-  return { els, fail, updater: new Updater(els, () => enabled, fail) };
+  return { els, fail, updater: new Updater(els, () => enabled, fail, () => null) };
 }
 
 beforeEach(() => {

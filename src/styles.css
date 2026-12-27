@@ -37,8 +37,8 @@
 html, body { height: 100%; margin: 0; }
 body {
   display: grid;
-  grid-template: 44px minmax(0, 1fr) / 260px minmax(0, 1fr) 240px;
-  grid-template-areas: "bar bar bar" "tree main toc";
+  grid-template: 44px auto minmax(0, 1fr) / 260px minmax(0, 1fr) 240px;
+  grid-template-areas: "bar bar bar" "tabs tabs tabs" "tree main toc";
   background: var(--page);
   color: var(--ink);
   font: 14px/1.5 var(--ui);
@@ -59,7 +59,19 @@ button[aria-pressed="true"] { color: var(--accent); }
 #scroll:focus-visible { outline: none; }
 
 #bar { grid-area: bar; display: flex; align-items: center; gap: 2px; padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--line); white-space: nowrap; }
-#doc-name { flex: 1; min-width: 0; padding: 0 12px; text-align: center; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+#doc-name { flex: 1; min-width: 0; padding: 0 12px; text-align: center; color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+
+#tabs { grid-area: tabs; display: flex; height: 36px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; background: var(--side); border-bottom: 1px solid var(--line); }
+.tab { flex: 0 1 auto; display: flex; align-items: center; min-width: 110px; max-width: 240px; padding-right: 6px; color: var(--soft); border-right: 1px solid var(--line); }
+.tab:hover { background: var(--hover); }
+.tab.active { flex-shrink: 0; color: var(--ink); background: var(--page); box-shadow: inset 0 2px 0 var(--accent); }
+.tab .pick { flex: 1; min-width: 0; height: 100%; padding: 0 4px 0 14px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; }
+.tab.active .pick { font-weight: 600; }
+.tab .pick span { font-weight: 400; font-size: 12px; color: var(--soft); }
+.tab .close { flex: none; display: flex; padding: 3px; border-radius: 4px; opacity: 0; }
+.tab:hover .close, .tab.active .close, .tab .close:focus-visible { opacity: 1; }
+.tab .close:hover { background: var(--line); }
+.tab .close svg { width: 14px; height: 14px; }
 
 #look { position: fixed; inset: 50px 12px auto auto; width: 372px; max-width: calc(100vw - 24px); max-height: calc(100vh - 62px); overflow: auto; padding: 14px 16px; background: var(--page); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px #0003; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
@@ -113,7 +125,7 @@ button[aria-pressed="true"] { color: var(--accent); }
 #notice { position: sticky; top: 0; z-index: 2; padding: 8px 20px; background: var(--mod-bg); color: var(--ink); border-bottom: 1px solid var(--mod); }
 
 #find, #changes, #update { position: fixed; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--page); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px #0003; }
-#find { top: 54px; right: 262px; }
+#find { top: 90px; right: 262px; }
 body.no-toc #find { right: 22px; }
 #find input { width: 220px; padding: 5px 8px; font: inherit; color: inherit; background: var(--code); border: 1px solid var(--line); border-radius: 6px; }
 #find-count { min-width: 64px; text-align: center; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -121,7 +133,7 @@ body.no-toc #find { right: 22px; }
 body.no-toc #changes { right: 22px; }
 #changes-count { padding: 0 8px; font-variant-numeric: tabular-nums; }
 #change-clear { color: var(--accent); font-weight: 600; }
-#update { top: 54px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+#update { top: 90px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
 #find:not([hidden]) ~ #update { display: none; } /* 搜尋列在同一個高度，先讓位 */
 #update-text { padding: 0 8px; font-variant-numeric: tabular-nums; }
 #update-install { color: var(--accent); font-weight: 600; }
@@ -223,6 +235,6 @@ body.no-toc #changes { right: 22px; }
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; outline: 3px solid var(--accent); } }
 @media print {
   body { display: block; overflow: visible; }
-  #bar, #tree, #toc, #find, #changes, #update, #toast { display: none !important; }
+  #bar, #tabs, #tree, #toc, #find, #changes, #update, #toast { display: none !important; }
   #scroll { overflow: visible; }
 }

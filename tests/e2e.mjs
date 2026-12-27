@@ -15,6 +15,7 @@ const copy = (from, to) => {
     e.isDirectory() ? copy(join(from, e.name), join(to, e.name)) : copyFileSync(join(from, e.name), join(to, e.name));
 };
 copy(samples, work);
+rmSync(join(work, "測試.md"), { force: true }); // 給人手動測試用的，這裡不需要
 const doc = join(work, "示範.md");
 const PORT = 9347;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -45,11 +46,15 @@ const env = {
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
   WEBVIEW2_USER_DATA_FOLDER: join(out, "webview-data"),
 };
-const t0 = Date.now();
-const app = spawn(exe, [doc], { env, stdio: "ignore" });
-const exited = new Promise((r) => app.once("exit", r));
+rmSync(env.WEBVIEW2_USER_DATA_FOLDER, { recursive: true, force: true });
+let app, exited;
+const errors = [];
+let send, js;
 
-try {
+/** 啟動程式並連上除錯埠；重開之後，後面的檢查會自動用新的連線。 */
+async function launch(...args) {
+  app = spawn(exe, args, { env, stdio: "ignore" });
+  exited = new Promise((r) => app.once("exit", r));
   let page;
   for (let i = 0; i < 100 && !page; i++) {
     try {
@@ -62,22 +67,28 @@ try {
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   let id = 0;
   const wait = new Map();
-  const errors = [];
   ws.addEventListener("message", (m) => {
     const d = JSON.parse(m.data);
     if (d.id) wait.get(d.id)?.(d);
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text);
     if (d.method === "Log.entryAdded" && d.params.entry.level === "error") errors.push(d.params.entry.text);
   });
-  const send = (method, params = {}) => new Promise((r) => {
+  send = (method, params = {}) => new Promise((r) => {
     wait.set(++id, r);
     ws.send(JSON.stringify({ id, method, params }));
   });
-  const js = async (expression) => {
+  js = async (expression) => {
     const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (r.result.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
     return r.result.result.value;
   };
+  await send("Runtime.enable");
+  await send("Log.enable");
+}
+
+try {
+  const t0 = Date.now();
+  await launch(doc);
   const until = async (expression, ms = 8000) => {
     const end = Date.now() + ms;
     let v;
@@ -90,10 +101,8 @@ try {
   };
   const key = async (k, code, modifiers = 0) => {
     for (const type of ["keyDown", "keyUp"])
-      await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { F5: 116, Escape: 27 }[k], modifiers });
+      await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: k.length === 1 ? k.toUpperCase().charCodeAt(0) : { F5: 116, Escape: 27, Tab: 9 }[k], modifiers });
   };
-  await send("Runtime.enable");
-  await send("Log.enable");
 
   check("雙擊方式開啟文件", await until(`document.querySelector('#doc h1')?.textContent === 'Markdown檢視器示範'`));
   console.log(`     啟動到看見內容約 ${Date.now() - t0} ms`);
@@ -192,12 +201,12 @@ try {
   await folderFind("針頭");
   await until(`${status} === '1 個檔案，1 處'`);
   await js(`document.querySelector('#tree-results .line').click()`);
-  check("點結果開啟檔案並捲到長程式碼裡的那一行", await until(`document.querySelector('#doc-name').textContent === '長檔.md' && ${inView}`), await js(nowText));
+  check("點結果開啟檔案並捲到長程式碼裡的那一行", await until(`document.querySelector('.tab.active .pick').textContent === '長檔.md' && ${inView}`), await js(nowText));
   await folderFind("程式碼");
   await until(`${status}.startsWith('2 個檔案')`);
   await shot("7-folder-find.png");
   await js(`[...document.querySelectorAll('#tree-results .line')].find(b => b.textContent.includes('## 程式碼')).click()`);
-  check("跳到指定的那一處，不是第一處", await until(`document.querySelector('#doc-name').textContent === '示範.md' && ${nowText} === '程式碼'`) && await js(inView), await js(nowText));
+  check("跳到指定的那一處，不是第一處", await until(`document.querySelector('.tab.active .pick').textContent === '示範.md' && ${nowText} === '程式碼'`) && await js(inView), await js(nowText));
   await shot("8-folder-hit.png");
   await folderFind("新寫入的字");
   check("找不到時有說明", await until(`${status} === '找不到'`));
@@ -273,6 +282,99 @@ try {
   await js(`location.reload()`);
   await until(`document.querySelector('#version')?.textContent`);
   check("看過就不再跳", !(await js(`document.querySelector('#news').open`)));
+
+  // 分頁
+  const tabNames = `[...document.querySelectorAll('.tab .pick')].map(b => b.textContent).join('|')`;
+  const active = `document.querySelector('.tab.active .pick')?.textContent`;
+  const heading = `document.querySelector('#doc h1')?.textContent`;
+  const paragraph = (n) => `[...document.querySelectorAll('#doc p')].find(p => p.textContent.startsWith('填充段落 ${n}，'))`;
+  const topOf = (n) => js(`Math.round(${paragraph(n)}.getBoundingClientRect().top)`);
+  const pickTab = (name) => js(`[...document.querySelectorAll('.tab .pick')].find(b => b.textContent === '${name}').click()`);
+  check("開過的檔案各有一頁", (await js(tabNames)) === "示範.md|長檔.md|第二份.md|新檔.md", await js(tabNames));
+  await pickTab("新檔.md");
+  check("檔案不在時說明，分頁留著", await until(`!document.querySelector('#notice').hidden && ${active} === '新檔.md' && document.querySelector('#doc-name').textContent.endsWith('新檔.md')`));
+  await pickTab("長檔.md");
+  await key("w", "KeyW", 2);
+  check("Ctrl+W 關掉目前這頁，換到右邊", await until(`${tabNames} === '示範.md|第二份.md|新檔.md' && ${heading} === '第二份文件'`), await js(tabNames));
+  await js(`[...document.querySelectorAll('.tab')].at(-1).querySelector('.close').click()`);
+  check("關掉別頁時留在原處", (await js(tabNames)) === "示範.md|第二份.md" && (await js(active)) === "第二份.md", await js(tabNames));
+
+  await key("Tab", "Tab", 2);
+  check("Ctrl+Tab 切換", await until(`${heading} === 'Markdown檢視器示範' && document.querySelector('#notice').hidden`));
+  await until(`!!document.querySelector('.mermaid svg')`);
+  await js(`${paragraph(30)}.scrollIntoView()`);
+  await js(`document.querySelector('#scroll').scrollTop += 7`);
+  const spot = await topOf(30);
+  await key("Tab", "Tab", 2 | 8);
+  await until(`${heading} === '第二份文件'`);
+  // 不在畫面上的時候檔案變了，回來要標出修改，位置也不能跑掉
+  writeFileSync(doc, readFileSync(doc, "utf8").replace("## 表格", "背景時新增的一段。\n\n## 表格"));
+  await sleep(600);
+  await pickTab("示範.md");
+  check("切回來時標出背景期間的修改", await until(`document.querySelector('#doc .added')?.textContent === '背景時新增的一段。'`));
+  await until(`!!document.querySelector('.mermaid svg')`);
+  await sleep(500);
+  check("切回來時閱讀位置不變", Math.abs((await topOf(30)) - spot) < 3, [spot, await topOf(30)]);
+
+  // 另一個資料夾裡的同名檔案
+  const other = join(out, "e2e 另一個");
+  rmSync(other, { recursive: true, force: true });
+  mkdirSync(other);
+  writeFileSync(join(other, "第二份.md"), "# 別處的第二份\n");
+  writeFileSync(join(other, "丙.md"), "# 丙\n");
+  const opening = ["第二份.md", "丙.md"].map((n) => new Promise((r) => spawn(exe, [join(other, n)], { env, stdio: "ignore" }).once("exit", r)));
+  await Promise.all(opening);
+  check("同時開兩個檔案都有分頁，同名的加上資料夾", await until(`document.querySelectorAll('.tab').length === 4 && ${tabNames}.includes('第二份.md e2e 測試') && ${tabNames}.includes('第二份.md e2e 另一個')`), await js(tabNames));
+  check("左邊換成那個資料夾", await until(`document.querySelector('#tree-root').textContent === 'e2e 另一個'`));
+  await pickTab("示範.md");
+  check("切回來時資料夾也換回來", await until(`document.querySelector('#tree-root').textContent === 'e2e 測試' && !!document.querySelector('.mermaid svg')`));
+  await sleep(500);
+  await shot("10-tabs.png");
+
+  // 關掉再開
+  const order = await js(tabNames);
+  await js(`${paragraph(40)}.scrollIntoView()`);
+  await js(`document.querySelector('#scroll').scrollTop += 11`);
+  const left = await topOf(40);
+  await sleep(500);
+  const restored = async (how) => {
+    check(`${how}後重開，分頁都回來`, await until(`${tabNames} === ${JSON.stringify(order)} && ${active} === '示範.md' && ${heading} === 'Markdown檢視器示範'`), await js(tabNames));
+    await until(`!!document.querySelector('.mermaid svg')`, 15000);
+    await sleep(700);
+    check(`${how}後重開，回到原本的位置`, Math.abs((await topOf(40)) - left) < 3, [left, await topOf(40)]);
+    check(`${how}後重開，檔案清單也回來`, await until(`document.querySelector('#tree-root').textContent === 'e2e 測試' && document.querySelectorAll('#tree .file').length === 2`));
+  };
+  spawn("taskkill", ["/PID", String(app.pid)], { stdio: "ignore" });
+  await exited;
+  await sleep(1500);
+  await launch();
+  await restored("正常關閉");
+  await sleep(500);
+  app.kill();
+  await exited;
+  await sleep(1500);
+  await launch();
+  await restored("強制結束");
+  writeFileSync(doc, readFileSync(doc, "utf8").replace("- 第一項", "- 第一項又改了"));
+  check("復原的分頁會繼續自動更新", await until(`document.querySelector('#doc .modified')?.textContent.includes('第一項又改了')`));
+
+  // 帶著檔案開啟：復原分頁，並切到那個檔案
+  await sleep(500);
+  app.kill();
+  await exited;
+  rmSync(other, { recursive: true, force: true });
+  await sleep(1500);
+  await launch(join(work, "第二份.md"));
+  check("雙擊檔案啟動時也復原分頁，並切到那個檔案", await until(`${tabNames} === ${JSON.stringify(order)} && ${heading} === '第二份文件'`), await js(tabNames));
+  check("這時檔案清單仍是上次的資料夾", await until(`document.querySelector('#tree-root').textContent === 'e2e 測試' && document.querySelectorAll('#tree .file').length === 2`));
+  await pickTab("丙.md");
+  check("復原的檔案已經不在時有說明", await until(`document.querySelector('#notice').textContent.startsWith('找不到這個檔案')`), await js(`document.querySelector('#notice').textContent`));
+  check("不會多跳一次監看錯誤", await js(`document.querySelector('#toast').hidden`), await js(`document.querySelector('#toast').textContent`));
+  for (let i = 0; i < 4; i++) await key("w", "KeyW", 2);
+  check("全部關掉後回到開始畫面", await until(`!document.querySelector('#empty').hidden && document.querySelector('#tabs').hidden && document.querySelector('#doc').hidden && document.querySelector('#notice').hidden`));
+  await shot("11-empty.png");
+  await js(`[...document.querySelectorAll('#tree .file')].find(b => b.textContent === '示範.md')?.click()`);
+
   await js(`location.href = 'https://example.com/'`);
   await sleep(500);
   check("視窗不會被帶去別的網站", /tauri\.localhost/.test(await js(`location.href`)));

@@ -41,6 +41,8 @@ export class Updater {
     private els: Elements,
     private enabled: () => boolean,
     private fail: (message: string) => void,
+    /** 裝完重開後要回到哪一份文件。 */
+    private reopen: () => string | null,
   ) {
     els.install.addEventListener("click", () => void this.install());
     els.skip.addEventListener("click", () => this.skip());
@@ -116,7 +118,7 @@ export class Updater {
     this.els.text.textContent = "下載中…";
     try {
       // 成功的話程式會關閉，由安裝程式重新開啟，不會走到下一行。
-      await invoke("install_update");
+      await invoke("install_update", { reopen: this.reopen() });
     } catch (e) {
       this.offer(this.offered);
       this.fail(`更新失敗：${e}`);

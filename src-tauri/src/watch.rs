@@ -74,12 +74,13 @@ pub fn start(
     })
     .map_err(|e| format!("無法監看檔案：{e}"))?;
 
+    // 復原分頁時資料夾可能已經不在；畫面上會說明檔案找不到，這裡不必再報一次錯。
     let mut result = Ok(());
-    if let Some(root) = &root {
+    if let Some(root) = root.as_ref().filter(|r| r.is_dir()) {
         result = result.and(watcher.watch(root, RecursiveMode::Recursive));
     }
     // 監看所在資料夾而不是檔案本身：很多程式存檔是「寫新檔再改名」，只盯檔案會跟丟。
-    if let Some(dir) = doc.as_deref().and_then(Path::parent) {
+    if let Some(dir) = doc.as_deref().and_then(Path::parent).filter(|d| d.is_dir()) {
         if !root.as_deref().is_some_and(|r| dir.starts_with(r)) {
             result = result.and(watcher.watch(dir, RecursiveMode::NonRecursive));
         }

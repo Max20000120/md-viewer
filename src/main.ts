@@ -7,7 +7,7 @@ import { open as pick } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { ChangeMarks } from "./changes";
-import { collectUnits, diffUnits, snapshot, type Unit } from "./diff";
+import { collectUnits, type Diff, diffUnits, snapshot, type Unit } from "./diff";
 import { Finder } from "./find";
 import { FolderFind } from "./folder-find";
 import { placeIcons } from "./icons";
@@ -16,6 +16,7 @@ import { showNews } from "./news";
 import { palettes } from "./palettes";
 import { assignHeadingIds, findAnchor, renderMarkdown } from "./render";
 import { activePalette, applySettings, isDark, onSystemTheme, resetSize, settings } from "./settings";
+import { baseName, samePath, type Tab, Tabs, type View } from "./tabs";
 import { FileTree, type TreeNode } from "./tree";
 import { Updater } from "./update";
 
@@ -41,8 +42,9 @@ const folderFind = new FolderFind(
   (path, line, query) => void openHit(path, line, query),
 );
 
-const samePath = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const baseName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+const tabs = new Tabs($("tabs"), (tab) => void showTab(tab), closeTab);
+const inFolder = (path: string, folder: string) =>
+  !!folder && path.toLowerCase().startsWith(`${folder.toLowerCase().replace(/\\$/, "")}\\`);
 
 // ── 訊息 ──────────────────────────────────────────────
 
@@ -71,6 +73,7 @@ const updater = new Updater(
   },
   () => settings.updates,
   toast,
+  () => docPath || null,
 );
 
 // ── 開檔與更新 ────────────────────────────────────────
@@ -89,16 +92,14 @@ async function openPath(path: string, hash = "") {
       if (!settings.tree) toggle("tree");
       return;
     }
-    const inside = root && `${target.path.toLowerCase()}`.startsWith(`${root.toLowerCase().replace(/\\$/, "")}\\`);
-    // 先把文件顯示出來，資料夾大的話清單晚一點到沒關係。
-    await showDoc(target.path, hash);
-    // 在同一個資料夾裡換檔不必重啟監看，重啟的瞬間會漏掉變動。
-    if (!inside) await setRoot(target.root);
-    // 補上「讀完檔案到開始監看」之間可能漏掉的變動。
-    void refreshDoc();
+    await showTab(tabs.add(target.path, inFolder(target.path, root) ? root : target.root), hash);
   } catch (e) {
     toast(String(e));
   }
+}
+
+async function openAll(paths: string[]) {
+  for (const path of paths) await openPath(path);
 }
 
 /** 開啟資料夾搜尋的結果，並跳到那一行。 */
@@ -113,7 +114,8 @@ async function openHit(path: string, line: number | null, query: string) {
 }
 
 async function setRoot(next: string) {
-  root = next;
+  root = tabs.root = next;
+  tabs.save();
   folderFind.setRoot(root);
   $("folder-find").hidden = false;
   $("tree-root").textContent = baseName(root);
@@ -135,24 +137,84 @@ async function refreshTree() {
 const watch = () =>
   invoke("watch_paths", { doc: docPath || null, root: root || null }).catch((e) => toast(String(e)));
 
-async function showDoc(path: string, hash: string) {
+/** 切到某一頁。`keepRoot` 是復原上次的畫面時用的，左邊的資料夾由呼叫的人決定。 */
+async function showTab(tab: Tab, hash = "", keepRoot = false) {
   const mine = ++turn;
-  const text = await invoke<string>("read_doc", { path });
-  if (mine !== turn) return;
-  if (!samePath(path, docPath)) clearImages();
-  docPath = path;
-  notice("");
-  $("empty").hidden = true;
-  article.hidden = false;
-  $("doc-name").textContent = baseName(path);
-  $("doc-name").title = path;
-  void getCurrentWindow().setTitle(`${baseName(path)} - Markdown檢視器`);
-  tree.setActive(path);
-  draw(text);
-  scroller.scrollTop = 0;
+  tabs.activate(tab);
+  if (!samePath(tab.path, docPath)) {
+    let text = tab.last?.text;
+    let problem = "";
+    try {
+      text = await invoke<string>("read_doc", { path: tab.path });
+    } catch (e) {
+      problem = String(e);
+    }
+    // 等待時又切到別頁，或這一頁被關掉了。
+    if (mine !== turn || !tabs.list.includes(tab)) return;
+    rememberView();
+    clearImages();
+    docPath = tab.path;
+    $("empty").hidden = true;
+    article.hidden = false;
+    showName();
+    tree.setActive(docPath);
+    // 換頁時不該拿前一份文件來對位置。
+    units = tab.last?.units ?? [];
+    if (text === undefined) blank();
+    else draw(text, tab.view);
+    if (!tab.view) scroller.scrollTop = 0;
+    if (problem) unreadable(problem);
+    else notice("");
+  }
   scroller.focus({ preventScroll: true });
   if (hash) findAnchor(article, hash)?.scrollIntoView();
   spy();
+  // 先把文件顯示出來，資料夾大的話清單晚一點到沒關係。
+  // 在同一個資料夾裡換檔不必重啟監看，重啟的瞬間會漏掉變動。
+  if (!keepRoot && !inFolder(tab.path, root)) await setRoot(tab.root);
+  // 補上「讀完檔案到開始監看」之間可能漏掉的變動。
+  void refreshDoc();
+}
+
+function closeTab(tab: Tab) {
+  const wasActive = tabs.current === tab;
+  tabs.remove(tab);
+  if (!wasActive) return;
+  if (tabs.current) void showTab(tabs.current);
+  else showEmpty();
+}
+
+function showEmpty() {
+  turn++;
+  docPath = "";
+  clearImages();
+  blank();
+  notice("");
+  hideFind();
+  article.hidden = true;
+  $("empty").hidden = false;
+  showName();
+  tree.setActive("");
+}
+
+function showName() {
+  $("doc-name").textContent = $("doc-name").title = docPath;
+  void getCurrentWindow().setTitle(docPath ? `${baseName(docPath)} - Markdown檢視器` : "Markdown檢視器");
+}
+
+/** 沒有內容可以顯示。不算進修改比對，之後讀到檔案才不會整份都標成新增。 */
+function blank() {
+  docText = "";
+  units = [];
+  headings = [];
+  article.replaceChildren();
+  marks.apply(article, units, noDiff());
+  showChangeCount();
+  buildToc();
+}
+
+function unreadable(problem: string) {
+  notice(units.length ? `${problem}。下面是最後一次讀到的內容。` : problem);
 }
 
 let refreshing = false;
@@ -187,40 +249,66 @@ async function refreshOnce(force: boolean) {
       await new Promise((r) => setTimeout(r, 400));
       text = await invoke<string>("read_doc", { path });
     }
-    if (mine !== turn) return;
+    // 切換分頁時，新的一頁可能在等待期間才換上來。
+    if (mine !== turn || path !== docPath) return;
     notice("");
     if (text === docText && !force) return;
-    const back = holdPlace();
-    draw(text, back);
+    draw(text, currentView());
   } catch (e) {
-    if (mine === turn) notice(`${e}。下面是最後一次讀到的內容。`);
+    if (mine === turn && path === docPath) unreadable(String(e));
   }
 }
 
-type Restore = (before: Unit[], after: Unit[]) => void;
+const summary = (d: Element) => d.querySelector("summary")?.textContent ?? "";
 
-/** 記住畫面最上方是哪一段，更新後讓同一段回到同一個高度。 */
-function holdPlace(): Restore {
+/** 記住畫面最上方是哪一段，更新或切換分頁後讓同一段回到同一個高度。 */
+function currentView(): View {
+  const open = [...article.querySelectorAll("details[open]")].map(summary);
+  if (scroller.scrollTop < 8) return { top: 0, at: -1, offset: 0, open };
   const top = scroller.getBoundingClientRect().top;
-  if (scroller.scrollTop < 8) return () => (scroller.scrollTop = 0);
   const at = units.findIndex((u) => u.el!.getBoundingClientRect().bottom > top);
-  const oldTop = scroller.scrollTop;
   const offset = at < 0 ? 0 : units[at].el!.getBoundingClientRect().top - top;
-  return (before, after) => {
-    scroller.scrollTop = oldTop;
-    if (at < 0) return;
-    const { oldToNew } = diffUnits(before, after);
-    let i = at;
-    while (i < oldToNew.length && oldToNew[i] < 0) i++;
-    const el = i < oldToNew.length ? after[oldToNew[i]].el! : after.at(-1)?.el;
-    if (el) scroller.scrollTop += el.getBoundingClientRect().top - top - (i === at ? offset : 0);
-  };
+  return { top: scroller.scrollTop, at, offset, open };
 }
 
-function draw(text: string, restore?: Restore) {
+/** 回到記住的位置。`before` 是當時的段落；重開程式後沒有這份資料，就當作內容沒變。 */
+function goBack({ top, at, offset }: View, before: Unit[]) {
+  scroller.scrollTop = top;
+  if (at < 0) return;
+  let to = at;
+  let kept = true;
+  if (before.length) {
+    const { oldToNew } = diffUnits(before, units);
+    let i = at;
+    while (i < oldToNew.length && oldToNew[i] < 0) i++;
+    kept = i === at;
+    to = i < oldToNew.length ? oldToNew[i] : units.length;
+  }
+  const el = (units[to] ?? units.at(-1))?.el;
+  if (el) scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (kept ? offset : 0);
+}
+
+/** 把目前這頁看到哪裡存起來。 */
+function rememberView() {
+  const tab = tabs.find(docPath);
+  // 檔案讀不到、畫面是空的時候，留著原本的位置。
+  if (!tab || !units.length) return;
+  tab.view = currentView();
+  tab.last = { text: docText, units: snapshot(units) };
+  tabs.save();
+}
+
+let remembering = 0;
+function rememberSoon() {
+  clearTimeout(remembering);
+  remembering = window.setTimeout(rememberView, 300);
+}
+
+const noDiff = (): Diff => ({ status: units.map(() => "same"), removed: new Map(), oldToNew: new Int32Array() });
+
+function draw(text: string, view?: View) {
   const before = snapshot(units);
-  const summary = (d: Element) => d.querySelector("summary")?.textContent ?? "";
-  const opened = new Set(restore ? [...article.querySelectorAll("details[open]")].map(summary) : []);
+  const opened = new Set(view?.open);
 
   const fresh = renderMarkdown(text);
   docText = text;
@@ -238,12 +326,12 @@ function draw(text: string, restore?: Restore) {
   if (baseline) marks.apply(article, units, diffUnits(baseline, units));
   else {
     baselines.set(key, snapshot(units));
-    marks.apply(article, units, { status: units.map(() => "same"), removed: new Map(), oldToNew: new Int32Array() });
+    marks.apply(article, units, noDiff());
   }
   showChangeCount();
   buildToc();
   void drawCharts(article, activePalette());
-  restore?.(before, units);
+  if (view) goBack(view, before);
   if (!$("find").hidden) finder.search($<HTMLInputElement>("find-text").value, true);
   spy();
 }
@@ -262,7 +350,7 @@ function stepChange(by: number) {
 function clearChanges() {
   if (!marks.count) return;
   baselines.delete(docPath.toLowerCase());
-  draw(docText, holdPlace());
+  draw(docText, currentView());
 }
 
 // ── 目錄 ──────────────────────────────────────────────
@@ -299,8 +387,10 @@ function spy() {
   });
 }
 
+article.addEventListener("toggle", rememberSoon, true);
 let spying = false;
 scroller.addEventListener("scroll", () => {
+  rememberSoon();
   if (spying) return;
   spying = true;
   requestAnimationFrame(() => {
@@ -393,8 +483,8 @@ $("show-find").addEventListener("click", showFind);
 // ── 工具列與設定 ──────────────────────────────────────
 
 async function pickFile() {
-  const path = await pick({ filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd"] }] });
-  if (path) await openPath(path);
+  const paths = await pick({ multiple: true, filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd"] }] });
+  if (paths) await openAll(paths);
 }
 async function pickFolder() {
   const path = await pick({ directory: true });
@@ -444,10 +534,10 @@ function syncControls() {
 
 /** 改字級或行寬時，正在讀的段落不該跑掉。 */
 function relayout(change: () => void) {
-  const back = docPath ? holdPlace() : undefined;
+  const view = currentView();
   change();
   syncControls();
-  back?.(units, units);
+  goBack(view, []);
 }
 sizeInput.addEventListener("input", () => relayout(() => applySettings({ size: +sizeInput.value })));
 widthInput.addEventListener("input", () => relayout(() => applySettings({ width: +widthInput.value })));
@@ -479,6 +569,11 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && e.shiftKey && key === "f") return run(showFolderFind);
   if (ctrl && key === "f") return run(showFind);
   if (ctrl && key === "o") return run(() => void pickFile());
+  if (ctrl && key === "w") return run(() => tabs.current && closeTab(tabs.current));
+  if (ctrl && (key === "tab" || key === "pagedown" || key === "pageup")) {
+    const next = tabs.beside(key === "pageup" || (key === "tab" && e.shiftKey) ? -1 : 1);
+    return run(() => next && void showTab(next));
+  }
   if (ctrl && (key === "=" || key === "+")) return run(() => relayout(() => applySettings({ size: settings.size + 1 })));
   if (ctrl && key === "-") return run(() => relayout(() => applySettings({ size: settings.size - 1 })));
   if (ctrl && key === "0") return run(() => relayout(resetSize));
@@ -486,6 +581,7 @@ document.addEventListener("keydown", (e) => {
   if (key === "f5" || (ctrl && key === "r")) {
     return run(() => {
       clearImages();
+      void watch();
       void refreshDoc(true);
       void refreshTree();
       folderFind.refresh();
@@ -502,6 +598,20 @@ document.addEventListener("keydown", (e) => {
 
 // ── 啟動 ──────────────────────────────────────────────
 
+/** 復原上次的分頁和資料夾，再開啟這次指定的檔案。 */
+async function restore(paths: string[]) {
+  const last = (root = tabs.root);
+  await openAll(paths);
+  if (!docPath && tabs.current) await showTab(tabs.current, "", !!root);
+  // 上面換到別的資料夾時已經列好清單了。
+  if (!last || root !== last) return;
+  const found = await invoke<Target>("open_target", { path: last }).then((t) => t.dir, () => false);
+  if (root !== last) return;
+  if (found || tabs.current) await setRoot(found ? last : tabs.current!.root);
+  else root = tabs.root = "";
+  void refreshDoc();
+}
+
 async function start() {
   placeIcons();
   applySettings();
@@ -515,10 +625,9 @@ async function start() {
   await getCurrentWebview().onDragDropEvent(({ payload }) => {
     if (payload.type === "enter") $("drop").hidden = false;
     if (payload.type === "leave" || payload.type === "drop") $("drop").hidden = true;
-    if (payload.type === "drop" && payload.paths[0]) void openPath(payload.paths[0]);
+    if (payload.type === "drop") void openAll(payload.paths);
   });
-  const path = await invoke<string | null>("startup_path");
-  if (path) await openPath(path);
+  await restore(await invoke<string[]>("startup_paths"));
   const version = await getVersion();
   showNews($<HTMLDialogElement>("news"), version);
   await updater.start(version);
