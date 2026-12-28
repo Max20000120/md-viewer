@@ -1,9 +1,10 @@
-// 意見的畫面：平常完全不顯示，打開開關後，滑鼠移到段落上才出現按鈕。
+// 意見的畫面：反白文字後，旁邊會出現寫意見的按鈕。寫好的意見放在那一段下面。
 import type { Unit } from "./diff";
 import { lineOf } from "./lines";
 import { button } from "./media";
-import { type Anchor, anchorAt, compose, follow, loadNotes, type Note, place, type Place, prints, quote, saveNotes } from "./notes";
-import { baseName, samePath } from "./tabs";
+import { type Anchor, anchorAt, compose, follow, loadNotes, type Note, place, type Place, prints, quote, saveNotes, source } from "./notes";
+import { type Picked, pickedIn } from "./picked";
+import { samePath } from "./tabs";
 
 interface Draft {
   /** 正在修改的意見；寫新的時候沒有。 */
@@ -14,10 +15,8 @@ interface Draft {
 }
 
 interface Parts {
-  /** 滑鼠所在段落旁邊的按鈕。 */
+  /** 反白後出現在旁邊的按鈕。 */
   add: HTMLElement;
-  toggle: HTMLElement;
-  badge: HTMLElement;
   bar: HTMLElement;
   count: HTMLElement;
   copy: HTMLElement;
@@ -31,6 +30,9 @@ function div(className: string, ...inside: (Node | string)[]) {
   return el;
 }
 
+/** 按鈕離文字和畫面邊緣多遠。 */
+const GAP = 6;
+
 /** 段落在原始檔的行號。程式碼和清單外面多包了一層，要往裡面或外面找。 */
 function lineAt(el: Element): number | undefined {
   for (const e of [el, ...el.querySelectorAll("*")]) if (lineOf(e) !== undefined) return lineOf(e);
@@ -38,15 +40,15 @@ function lineAt(el: Element): number | undefined {
 }
 
 export class NoteCards {
-  on = false;
   private path = "";
   private units: Unit[] = [];
   private keys: string[] = [];
   private list: Note[] = [];
   private places = new Map<Note, Place>();
   private draft: Draft | null = null;
-  private owners = new Map<Element, number>();
-  private target = -1;
+  private picked: Picked | null = null;
+  /** 滑鼠還按著，可能還在選。 */
+  private dragging = false;
 
   constructor(
     private article: HTMLElement,
@@ -54,9 +56,22 @@ export class NoteCards {
     private parts: Parts,
     private toast: (message: string) => void,
   ) {
-    scroller.addEventListener("pointermove", (e) => this.hover(e.target as Element));
-    scroller.addEventListener("pointerleave", () => this.aim(-1));
-    parts.add.addEventListener("click", () => this.target >= 0 && this.write(anchorAt(this.units, this.keys, this.target)));
+    // 選完放開滑鼠才出現，拖曳途中不會一直跳。點一下取消反白時，放開之後選取才會消失，所以晚一步再看。
+    const release = () => {
+      this.dragging = false;
+      setTimeout(() => this.aim());
+    };
+    document.addEventListener("pointerdown", () => (this.dragging = true));
+    document.addEventListener("pointerup", release);
+    document.addEventListener("pointercancel", release);
+    // 按捲軸時收不到放開的通知。
+    document.addEventListener("pointermove", (e) => this.dragging && !e.buttons && release());
+    document.addEventListener("selectionchange", () => this.aim());
+    // 改行寬、圖表畫好之後，反白的字會換位置。
+    new ResizeObserver(() => this.picked && this.aim()).observe(article);
+    // 按下去時不要讓反白消失。
+    parts.add.addEventListener("mousedown", (e) => e.preventDefault());
+    parts.add.addEventListener("click", () => this.start());
     parts.copy.addEventListener("click", () => void this.copy());
     parts.clear.addEventListener("click", () => this.clear());
   }
@@ -64,13 +79,6 @@ export class NoteCards {
   /** 正在打字時，畫面更新後要把游標放回去。 */
   get typing() {
     return !!this.draft?.box.contains(document.activeElement);
-  }
-
-  setOn(on: boolean) {
-    // 寫到一半就關掉開關，先幫忙存起來。
-    if (!on) this.commit();
-    this.on = on;
-    this.render();
   }
 
   /** 文件重畫或換成別份時呼叫。 */
@@ -82,8 +90,7 @@ export class NoteCards {
       this.list = path ? loadNotes(path) : [];
     }
     this.units = units;
-    this.keys = this.on || this.list.length ? prints(units) : [];
-    this.owners = new Map(units.map((u, i) => [u.el!, i]));
+    this.keys = prints(units);
     this.render(typing);
   }
 
@@ -96,12 +103,10 @@ export class NoteCards {
   }
 
   private render(typing = this.typing) {
-    this.aim(-1);
     this.article.querySelectorAll(".note").forEach((el) => el.remove());
     // 讀不到內容時，先不要動意見原本的位置。
     const ready = this.units.length > 0;
     this.places.clear();
-    if (ready && this.keys.length !== this.units.length) this.keys = prints(this.units);
     if (ready && this.list.length) {
       let moved = false;
       for (const note of this.list) {
@@ -111,23 +116,23 @@ export class NoteCards {
       }
       if (moved) this.save();
     }
-    if (ready && this.on) {
+    if (ready) {
       const last = new Map<Element, Element>();
-      const put = (at: number, card: HTMLElement) => {
-        const el = this.units[at].el!;
+      const put = ({ at, span }: Place, card: HTMLElement) => {
+        const el = this.units[at + span - 1].el!;
         const wrapped = this.wrap(el, card);
         (last.get(el) ?? el).after(wrapped);
         last.set(el, wrapped);
       };
       for (const note of this.list) {
         const spot = this.places.get(note)!;
-        if (this.draft?.note === note) put(spot.at, this.draft.box);
-        else put(spot.at, this.card(note, spot));
+        put(spot, this.draft?.note === note ? this.draft.box : this.card(note, spot));
       }
-      if (this.draft && !this.draft.note) put(place(this.draft.anchor, this.units, this.keys).at, this.draft.box);
+      if (this.draft && !this.draft.note) put(place(this.draft.anchor, this.units, this.keys), this.draft.box);
       if (typing) this.draft?.area.focus({ preventScroll: true });
     }
     this.showCount();
+    this.aim();
   }
 
   /** 表格的列後面只能再接一列。 */
@@ -147,18 +152,32 @@ export class NoteCards {
       this.save();
       this.render();
     });
-    if (state === "same") return div("note-card", div("note-text", note.note), button("修改", "", () => this.write(note, note)), remove);
-    const was = `${state === "changed" ? "這段已經改了" : "這段已經不在了"}，原本是${quote(note.text)}`;
+    if (state === "same") return div("note-card", div("note-text", ...this.about(note), note.note), button("修改", "", () => this.write(note, note)), remove);
+    const was = `${state === "changed" ? "這段已經改了" : "這段已經不在了"}，原本是${source(note)}`;
     const card = div("note-card done", div("note-text", div("note-was", was), note.note));
     if (state === "changed")
       card.append(button("還要改", "", () => {
         // 改成針對現在的內容，下次複製就會再帶上。
-        Object.assign(note, anchorAt(this.units, this.keys, this.places.get(note)!.at));
+        const { at, span } = this.places.get(note)!;
+        Object.assign(note, anchorAt(this.units, this.keys, at, span));
         this.save();
         this.render();
       }));
     card.append(remove);
     return card;
+  }
+
+  /** 只針對段落裡的幾個字，或一次選了好幾段時，要看得出是在說哪裡。 */
+  private about({ text, pick, span }: Anchor) {
+    return pick || span ? [div("note-was", quote(pick || text))] : [];
+  }
+
+  /** 對反白的地方寫意見。 */
+  private start() {
+    const { picked } = this;
+    if (!picked) return;
+    getSelection()?.removeAllRanges();
+    this.write(anchorAt(this.units, this.keys, picked.at, picked.span, picked.pick));
   }
 
   private write(anchor: Anchor, note?: Note) {
@@ -193,7 +212,7 @@ export class NoteCards {
     });
     const ok = button(note ? "改好了" : "加入", "note-ok", done);
     ok.title = "Ctrl+Enter";
-    const box = div("note-card editing", area, div("note-buttons", ok, button("取消", "", cancel)));
+    const box = div("note-card editing", ...this.about(anchor), area, div("note-buttons", ok, button("取消", "", cancel)));
     this.draft = { note, anchor: { ...anchor }, box, area };
     this.render(true);
     area.setSelectionRange(area.value.length, area.value.length);
@@ -226,7 +245,12 @@ export class NoteCards {
     }
     const open = this.open();
     if (!open.length) return this.toast("沒有要交給 AI 的意見");
-    const text = compose(baseName(this.path), open.map((n) => ({ line: lineAt(this.units[this.places.get(n)!.at].el!), text: n.text, note: n.note })));
+    const text = compose(
+      open.map((n) => {
+        const { at, span } = this.places.get(n)!;
+        return { ...n, line: lineAt(this.units[at].el!), to: lineAt(this.units[at + span - 1].el!) };
+      }),
+    );
     try {
       await navigator.clipboard.writeText(text);
       const { copy } = this.parts;
@@ -259,43 +283,28 @@ export class NoteCards {
   }
 
   private showCount() {
-    const { toggle, badge, bar, count, copy, clear } = this.parts;
+    const { bar, count } = this.parts;
     const total = this.list.length;
     const open = this.open().length;
-    toggle.setAttribute("aria-pressed", String(this.on));
-    badge.hidden = !total;
-    badge.textContent = String(total);
-    bar.hidden = !this.on || !this.units.length;
-    copy.hidden = clear.hidden = !total;
+    bar.hidden = !total || !this.units.length;
     const parts = [open && `${open} 則意見`, total - open && `${total - open} 則已經改過`].filter(Boolean);
-    count.textContent = parts.join("，") || "滑鼠移到段落上，按右邊的按鈕寫意見";
+    count.textContent = parts.join("，");
   }
 
-  private hover(el: Element) {
-    if (!this.on || this.parts.add.contains(el)) return;
-    if (el.closest(".note")) return this.aim(-1);
-    let e: Element | null = el;
-    while (e && e !== this.article && !this.owners.has(e)) e = e.parentElement;
-    const at = e ? this.owners.get(e) : undefined;
-    // 滑過段落之間的空白時維持不變，才移得到按鈕那邊。
-    if (at !== undefined && this.units[at].kind !== "HR") this.aim(at);
-  }
-
-  private aim(at: number) {
-    if (at === this.target && at >= 0) return;
-    this.article.querySelector(".note-target")?.classList.remove("note-target");
-    this.target = at;
+  /** 反白了文件裡的字，就在後面放上按鈕；沒有就收起來。 */
+  private aim() {
     const { add } = this.parts;
-    add.hidden = at < 0;
-    if (at < 0) return;
-    const el = this.units[at].el!;
-    el.classList.add("note-target");
+    const selection = getSelection();
+    this.picked = !this.dragging && selection?.rangeCount ? pickedIn(selection.getRangeAt(0), this.units) : null;
+    const end = this.picked && [...this.picked.tail.getClientRects()].filter((r) => r.width > 1).at(-1);
+    add.hidden = !end;
+    if (!end) return;
     const view = this.scroller.getBoundingClientRect();
-    const box = el.getBoundingClientRect();
-    const page = this.article.getBoundingClientRect();
-    const margin = parseFloat(getComputedStyle(this.article).paddingRight);
-    // 段落開頭已經捲出畫面時，按鈕停在看得到的地方。
-    add.style.top = `${Math.max(box.top, view.top + 6) - view.top + this.scroller.scrollTop}px`;
-    add.style.left = `${page.right - margin / 2 - add.offsetWidth / 2 - view.left}px`;
+    // 反白的尾端不在畫面上時，按鈕停在看得到的地方。
+    const clamp = (n: number, size: number) => Math.max(GAP, Math.min(n, size - GAP));
+    const top = clamp(end.bottom + GAP - view.top, this.scroller.clientHeight - add.offsetHeight);
+    const left = clamp(end.right - add.offsetWidth / 2 - view.left, this.scroller.clientWidth - add.offsetWidth);
+    add.style.top = `${top + this.scroller.scrollTop}px`;
+    add.style.left = `${left + this.scroller.scrollLeft}px`;
   }
 }

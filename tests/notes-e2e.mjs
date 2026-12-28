@@ -113,13 +113,38 @@ const key = async (k, code, modifiers = 0) => {
 const type = (t) => send("Input.insertText", { text: t });
 const find = (selector, t) => `[...document.querySelectorAll('#doc ${selector}')].find(e => e.textContent.trim() === ${JSON.stringify(t)})`;
 const buttonIn = (card, label) => `[...document.querySelectorAll('.note-card')].find(c => c.textContent.includes(${JSON.stringify(card)}))?.querySelectorAll('button')?.values().find(b => b.textContent === ${JSON.stringify(label)})`;
+/** 用滑鼠從一段文字拖到另一段文字，把中間反白。 */
+const drag = async (from, a, to, b) => {
+  const spots = await js(`(() => {
+    const text = (e) => document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode();
+    const at = (e, i) => { const r = document.createRange(); r.setStart(text(e), i); r.setEnd(text(e), i + 1); const c = r.getBoundingClientRect(); return [c.left + 1, c.top + c.height / 2]; };
+    (${from}).scrollIntoView({ block: 'center' });
+    return [at(${from}, ${a}), at(${to}, ${b})];
+  })()`);
+  await mouse("mouseMoved", ...spots[0]);
+  await mouse("mousePressed", ...spots[0], { button: "left", buttons: 1, clickCount: 1 });
+  await mouse("mouseMoved", ...spots[1], { button: "left", buttons: 1 });
+  await sleep(60);
+  const during = await js(adding);
+  await mouse("mouseReleased", ...spots[1], { button: "left", clickCount: 1 });
+  await sleep(100);
+  return during;
+};
+/** 點三下選整段。 */
+const pickAll = async (expression) => {
+  const [x, y] = await center(expression);
+  await mouse("mouseMoved", x, y);
+  for (const clickCount of [1, 2, 3])
+    for (const type of ["mousePressed", "mouseReleased"]) await mouse(type, x, y, { button: "left", buttons: +(type === "mousePressed"), clickCount });
+  await sleep(100);
+};
 const adding = `!document.querySelector('#note-add').hidden`;
 const cards = `[...document.querySelectorAll('.note .note-text')].map(e => e.textContent).join('|')`;
 const count = `document.querySelector('#notes-count').textContent`;
 /** 意見前面那一段是誰。 */
 const above = (t) => js(`(() => { let e = [...document.querySelectorAll('.note')].find(n => n.textContent.includes(${JSON.stringify(t)}))?.previousElementSibling; return e?.innerText.trim().replace(/\\s+/g, ' '); })()`);
 const write = async (target, t) => {
-  await move(target);
+  await pickAll(target);
   await click(`document.querySelector('#note-add')`);
   await type(t);
   await click(`document.querySelector('.note-ok')`);
@@ -138,15 +163,39 @@ try {
   await pickTheme("亮白");
 
   await move(p);
-  check("平常滑鼠移過去什麼都不會出現", !(await js(adding)) && await js(`document.querySelector('#notes-bar').hidden && !document.querySelector('.note-target')`));
+  check("沒有反白就什麼都不會出現", !(await js(adding)) && await js(`document.querySelector('#notes-bar').hidden`));
   await shot("n1-off.png");
 
-  await click(`document.querySelector('#toggle-notes')`);
-  check("打開開關後有說明", await js(`!document.querySelector('#notes-bar').hidden`) && /移到段落上/.test(await js(count)));
-  await move(p);
-  check("移到段落上才出現按鈕", await js(adding));
-  check("按鈕在文字外面，不會蓋住內容", await js(`document.querySelector('#note-add').getBoundingClientRect().left >= ${p}.getBoundingClientRect().right`));
-  await shot("n2-hover.png");
+  const during = await drag(p, 3, p, 5);
+  check("反白途中不出現，放開滑鼠才出現按鈕", !during && await js(adding), [during, await js(adding)]);
+  check("按鈕就在反白的字旁邊，沒有蓋住", await js(`(() => { const b = document.querySelector('#note-add').getBoundingClientRect(); const s = getSelection().getRangeAt(0).getBoundingClientRect(); return b.top >= s.bottom && b.top - s.bottom < 12 && Math.abs((b.left + b.right) / 2 - s.right) < 4; })()`));
+  await shot("n2-picked.png");
+  await click(find("h1", "讀書會企劃"));
+  await sleep(100);
+  check("點一下取消反白，按鈕就收起來", !(await js(adding)));
+
+  await drag(p, 3, p, 5);
+  await click(`document.querySelector('#note-add')`);
+  check("寫的時候看得到反白的字", await js(`document.querySelector('.editing .note-was').textContent`) === "「一次」", await js(`document.querySelector('.editing')?.textContent`));
+  await type("講清楚是哪一次");
+  await click(`document.querySelector('.note-ok')`);
+  check("反白幾個字時，意見上看得到是哪幾個字", (await js(cards)) === "「一次」講清楚是哪一次", await js(cards));
+  await click(`document.querySelector('#notes-copy')`);
+  check("複製時附上反白的字，前面沒有多餘的話", (await js(`window.copied`)) === "1. 第 3 行「每個月一次，輪流選書。」的「一次」\n   → 講清楚是哪一次\n", await js(`window.copied`));
+  await click(buttonIn("講清楚是哪一次", "刪除"));
+
+  await drag(find("p", "填充段落 1。"), 2, find("p", "填充段落 3。"), 4);
+  await click(`document.querySelector('#note-add')`);
+  await type("合成一段");
+  await click(`document.querySelector('.note-ok')`);
+  check("一次選好幾段，意見放在最後一段下面", (await above("合成一段")) === "填充段落 3。", await above("合成一段"));
+  await shot("n2-span.png");
+  await click(`document.querySelector('#notes-copy')`);
+  check("好幾段的行號有頭有尾", /^1\. 第 (\d+) 到 \d+ 行「段落 1。 填充段落 2。 填充段落」\n/.test(await js(`window.copied`)), await js(`window.copied`));
+  await click(buttonIn("合成一段", "刪除"));
+  check("意見刪光後，右下角的按鈕也收起來", await js(`document.querySelector('#notes-bar').hidden`));
+
+  await pickAll(p);
   await click(`document.querySelector('#note-add')`);
   check("按下去就能打字", await js(`document.activeElement.tagName`) === "TEXTAREA");
   await type("改成兩個月一次");
@@ -176,12 +225,11 @@ try {
 
   await click(`document.querySelector('#notes-copy')`);
   const want = [
-    "企劃.md 有 5 個地方要改：", "",
     "1. 第 5 行「每個月一次，輪流選書。」", "   → 改成兩個月一次", "",
     "2. 第 7 行「事前提醒大家」", "   → 寫清楚是幾天前", "",
-    "3. 第 13 行「三月 咖啡廳」", "   → 地點改成線上", "",
+    "3. 第 13 行「三月 咖啡廳」的「三月」", "   → 地點改成線上", "",
     "4. 第 15 行「start();」", "   → 加上註解", "",
-    "5. 第 19 行「flowchart LR A[選書] --> B[討論]」", "   → 多畫一步", "",
+    "5. 第 19 行「flowchart LR A[選書] --> B[討論]」的「選書」", "   → 多畫一步", "",
   ].join("\n");
   check("複製的內容照文件順序，行號正確", (await js(`window.copied`)) === want, await js(`window.copied`));
   check("複製後按鈕會說", (await js(`document.querySelector('#notes-copy').textContent`)).startsWith("已複製"));
@@ -204,7 +252,7 @@ try {
   await sleep(200);
   await shot("n5-changed.png");
   await click(`document.querySelector('#notes-copy')`);
-  check("改過的不會重複交給 AI", (await js(`window.copied`)).startsWith("企劃.md 有 3 個地方要改") && !(await js(`window.copied`)).includes("地點改成線上"), await js(`window.copied`));
+  check("改過的不會重複交給 AI", (await js(`window.copied`)).match(/^\d+\. /gm)?.length === 3 && !(await js(`window.copied`)).includes("地點改成線上"), await js(`window.copied`));
   await click(buttonIn("地點改成線上", "還要改"));
   check("按還要改，就會再算進去", (await js(count)) === "4 則意見，1 則已經改過", await js(count));
   await click(buttonIn("事前提醒大家", "刪除"));
@@ -214,7 +262,7 @@ try {
   await type("改成三個月一次");
   await click(`document.querySelector('.note-ok')`);
   check("修改一則", (await js(cards)).startsWith("改成三個月一次|"), await js(cards));
-  await move(p);
+  await pickAll(p);
   await click(`document.querySelector('#note-add')`);
   await type("不要了");
   await key("Escape", "Escape");
@@ -222,12 +270,12 @@ try {
 
   // 換分頁
   const tab = (name) => `[...document.querySelectorAll('.tab .pick')].find(b => b.textContent === ${JSON.stringify(name)})`;
-  await move(find("h1", "讀書會企劃"));
+  await pickAll(find("h1", "讀書會企劃"));
   await click(`document.querySelector('#note-add')`);
   await type("寫到一半就換分頁");
   await click(tab("別份.md"));
   await until(`document.querySelector('#doc h1')?.textContent === '別份'`);
-  check("別份文件沒有這些意見", (await js(cards)) === "" && await js(`document.querySelector('#notes-badge').hidden`), await js(cards));
+  check("別份文件沒有這些意見", (await js(cards)) === "" && await js(`document.querySelector('#notes-bar').hidden`), await js(cards));
   await click(tab("企劃.md"));
   await until(`document.querySelector('#doc h1')?.textContent === '讀書會企劃'`);
   check("換分頁時，寫到一半的有存起來", (await js(cards)).startsWith("寫到一半就換分頁|"), await js(cards));
@@ -235,9 +283,6 @@ try {
   await pickTheme("石墨");
   await sleep(300);
   await shot("n6-dark.png");
-  await click(`document.querySelector('#toggle-notes')`);
-  await move(p);
-  check("關掉開關就全部收起來，只留數字", (await js(cards)) === "" && !(await js(adding)) && (await js(`document.querySelector('#notes-badge').textContent`)) === "5");
   await sleep(500);
   app.kill();
   await exited;
@@ -245,14 +290,11 @@ try {
 
   await launch();
   await until(`document.querySelector('#doc h1')?.textContent === '讀書會企劃'`);
-  await move(p);
-  check("重開後從關著開始，意見還在", !(await js(adding)) && (await js(cards)) === "" && (await js(`document.querySelector('#notes-badge').textContent`)) === "5", await js(`document.querySelector('#notes-badge').textContent`));
-  await key("m", "KeyM", 2);
-  check("Ctrl+M 打開", await until(`${cards}.split('|').length === 5`), await js(cards));
+  check("重開後意見還在", await until(`${cards}.split('|').length === 5`) && (await js(count)) === "5 則意見", await js(cards));
   await click(`document.querySelector('#notes-clear')`);
   check("清除要按兩次", (await js(cards)) !== "" && (await js(`document.querySelector('#notes-clear').textContent`)) === "再按一次就清除");
   await click(`document.querySelector('#notes-clear')`);
-  check("全部清除，不留東西", (await js(cards)) === "" && await js(`Object.keys(localStorage).every(k => !k.startsWith('notes:'))`));
+  check("全部清除，不留東西", (await js(cards)) === "" && await js(`document.querySelector('#notes-bar').hidden`) && await js(`Object.keys(localStorage).every(k => !k.startsWith('notes:'))`));
   check("沒有程式錯誤", errors.length === 0, errors);
 } catch (e) {
   failed++;

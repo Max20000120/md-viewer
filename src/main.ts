@@ -45,8 +45,6 @@ const notes = new NoteCards(
   scroller,
   {
     add: $("note-add"),
-    toggle: $("toggle-notes"),
-    badge: $("notes-badge"),
     bar: $("notes-bar"),
     count: $("notes-count"),
     copy: $("notes-copy"),
@@ -591,15 +589,6 @@ async function savePdf() {
 }
 $("export-pdf").addEventListener("click", () => void savePdf());
 
-/** 平常關著，滑鼠移過文件才不會一直跳東西出來。每次開程式也都從關著開始。 */
-function toggleNotes() {
-  if (!notes.on && !units.length) return toast("先開啟一份文件，才能寫意見");
-  const view = currentView();
-  notes.setOn(!notes.on);
-  goBack(view, []);
-}
-$("toggle-notes").addEventListener("click", toggleNotes);
-
 function toggle(side: "tree" | "toc") {
   applySettings({ [side]: !settings[side] });
   syncControls();
@@ -684,7 +673,6 @@ document.addEventListener("keydown", (e) => {
   if (ctrl && key === "f") return run(showFind);
   if (ctrl && key === "o") return run(() => void pickFile());
   if (ctrl && key === "e") return run(() => void savePdf());
-  if (ctrl && key === "m") return run(toggleNotes);
   if (ctrl && key === "w") return run(() => tabs.current && closeTab(tabs.current));
   if (ctrl && (key === "tab" || key === "pagedown" || key === "pageup")) {
     const next = tabs.beside(key === "pageup" || (key === "tab" && e.shiftKey) ? -1 : 1);

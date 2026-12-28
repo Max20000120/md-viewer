@@ -2,9 +2,13 @@
 import { similarity, type Unit } from "./diff";
 import { docKey } from "./seen";
 
-/** 記住意見是寫給哪一段的。 */
+/** 記住意見是寫給哪一段的。反白跨過好幾段時，那幾段當成一整塊來找。 */
 export interface Anchor {
   kind: string;
+  /** 總共幾段；只有一段時不寫。 */
+  span?: number;
+  /** 只反白段落裡的一部分時，選到的字。 */
+  pick?: string;
   /** 那一段和前後段內容的指紋；空字串表示前面或後面沒有東西了。 */
   key: string;
   before: string;
@@ -19,8 +23,9 @@ export interface Note extends Anchor {
 }
 
 export interface Place {
-  /** 意見要放在第幾段下面。 */
+  /** 從第幾段開始，總共幾段。意見放在最後一段下面。 */
   at: number;
+  span: number;
   /** same：那段沒變；changed：改過了；gone：找不到了。 */
   state: "same" | "changed" | "gone";
 }
@@ -45,58 +50,66 @@ function print(s: string): string {
 
 export const prints = (units: Unit[]) => units.map((u) => print(u.key));
 
-const around = (keys: string[], i: number) => ({ before: keys[i - 1] ?? "", after: keys[i + 1] ?? "", index: i });
+const around = (keys: string[], i: number, span: number) => ({ before: keys[i - 1] ?? "", after: keys[i + span] ?? "", index: i });
+const keyAt = (keys: string[], i: number, span: number) => (span === 1 ? keys[i] : keys.slice(i, i + span).join(" "));
+const textAt = (units: Unit[], i: number, span: number) =>
+  units.slice(i, i + span).map((u) => u.text).join(" ").trim().slice(0, MAX_TEXT);
 
-export const anchorAt = (units: Unit[], keys: string[], i: number): Anchor => ({
+export const anchorAt = (units: Unit[], keys: string[], i: number, span = 1, pick = ""): Anchor => ({
   kind: units[i].kind,
-  key: keys[i],
-  text: units[i].text.slice(0, MAX_TEXT),
-  ...around(keys, i),
+  span: span > 1 ? span : undefined,
+  pick: pick.slice(0, MAX_TEXT) || undefined,
+  key: keyAt(keys, i, span),
+  text: textAt(units, i, span),
+  ...around(keys, i, span),
 });
 
 /** 在目前的文件裡找出那一段。文件不能是空的。 */
 export function place(a: Anchor, units: Unit[], keys: string[]): Place {
+  const size = a.span ?? 1;
   // 一模一樣的段落可能有好幾個，先看前後文，再看誰離原本的位置近。
-  const find = (key: string, score = (_: number) => 0) => {
+  const find = (key: string, span = 1, score = (_: number) => 0) => {
     let best = -1;
     let top = -Infinity;
-    keys.forEach((k, i) => {
-      if (k !== key) return;
+    keys.forEach((_, i) => {
+      if (keyAt(keys, i, span) !== key) return;
       const s = score(i) * keys.length - Math.abs(i - a.index);
       if (s > top) [best, top] = [i, s];
     });
     return best;
   };
-  const same = find(a.key, (i) => +((keys[i - 1] ?? "") === a.before) + +((keys[i + 1] ?? "") === a.after));
-  if (same >= 0) return { at: same, state: "same" };
+  const same = find(a.key, size, (i) => +((keys[i - 1] ?? "") === a.before) + +((keys[i + size] ?? "") === a.after));
+  if (same >= 0) return { at: same, span: size, state: "same" };
 
   // 前後兩段還在的話，看它們中間剩下什麼就知道了。
   const p = a.before ? find(a.before) : -1;
   const n = a.after ? find(a.after) : units.length;
   const knowBefore = p >= 0 || !a.before;
   const knowAfter = n >= 0;
-  if (knowBefore && knowAfter && n === p + 2) return { at: p + 1, state: "changed" };
+  const left = n - p - 1;
+  // 原本有好幾段的，可能會被合併或拆開，剩下幾段都算。
+  if (knowBefore && knowAfter && left > 0 && (left === size || size > 1)) return { at: p + 1, span: left, state: "changed" };
   const last = units.length - 1;
   const clamp = (i: number) => Math.min(Math.max(i, 0), last);
-  if (knowBefore && knowAfter && n === p + 1) return { at: clamp(p), state: "gone" };
+  if (knowBefore && knowAfter && left === 0) return { at: clamp(p), span: 1, state: "gone" };
 
   const expected = knowBefore ? p + 1 : knowAfter ? n - 1 : a.index;
   let best = -1;
   let top = 0.4;
   for (let i = clamp(expected - NEARBY); i <= clamp(expected + NEARBY); i++) {
     if (units[i].kind !== a.kind) continue;
-    const s = similarity(a.text, units[i].text.slice(0, MAX_TEXT));
+    const s = similarity(a.text, textAt(units, i, size));
     if (s > top || (s === top && best < 0)) [best, top] = [i, s];
   }
-  if (best >= 0) return { at: best, state: "changed" };
-  return { at: clamp(expected - 1), state: "gone" };
+  if (best >= 0) return { at: best, span: Math.min(size, units.length - best), state: "changed" };
+  return { at: clamp(expected - 1), span: 1, state: "gone" };
 }
 
 /** 記下現在的位置，下次才從這裡找起。有變動時回傳 true。 */
-export function follow(note: Note, { at, state }: Place, keys: string[]): boolean {
+export function follow(note: Note, { at, span, state }: Place, keys: string[]): boolean {
   if (state === "gone") return false;
-  const now = around(keys, at);
-  if (now.index === note.index && now.before === note.before && now.after === note.after) return false;
+  const now = { ...around(keys, at, span), span: span > 1 ? span : undefined };
+  if (now.span === note.span && now.index === note.index && now.before === note.before && now.after === note.after) return false;
   Object.assign(note, now);
   return true;
 }
@@ -106,13 +119,21 @@ export function quote(text: string, max = 80): string {
   return chars.length ? `「${chars.length > max ? `${chars.slice(0, max).join("")}…` : text}」` : "（圖片）";
 }
 
+/** 說明意見是針對哪些字。跨好幾段時整塊太長，只引用反白的部分。 */
+export function source({ text, pick, span }: Pick<Anchor, "text" | "pick" | "span">): string {
+  if (!pick) return quote(text);
+  return span ? quote(pick) : `${quote(text)}的${quote(pick)}`;
+}
+
+type Item = Pick<Note, "text" | "pick" | "span" | "note"> & { line?: number; to?: number };
+
 /** 貼給 AI 的文字。行號從 0 起算，直接寫 HTML 的部分沒有行號。 */
-export function compose(name: string, items: { line?: number; text: string; note: string }[]): string {
-  const list = items.map(({ line, text, note }, i) => {
-    const where = line === undefined ? "" : `第 ${line + 1} 行`;
-    return `${i + 1}. ${where}${quote(text)}\n   → ${note.replace(/\n/g, "\n     ")}`;
+export function compose(items: Item[]): string {
+  const list = items.map(({ line, to = line, note, ...from }, i) => {
+    const where = line === undefined ? "" : to === line ? `第 ${line + 1} 行` : `第 ${line + 1} 到 ${to! + 1} 行`;
+    return `${i + 1}. ${where}${source(from)}\n   → ${note.replace(/\n/g, "\n     ")}`;
   });
-  return `${name} 有 ${items.length} 個地方要改：\n\n${list.join("\n\n")}\n`;
+  return `${list.join("\n\n")}\n`;
 }
 
 const slot = (path: string) => `notes:${docKey(path)}`;

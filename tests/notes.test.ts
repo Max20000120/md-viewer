@@ -24,8 +24,8 @@ it("前面多了內容，意見跟著原本那段走", () => {
 it("內容一樣的段落有好幾個時，靠前後文分辨", () => {
   const { units, keys } = page(paras("一", "同樣", "二", "同樣", "三"));
   const after = page(paras("加", "加加", "一", "同樣", "二", "同樣", "三"));
-  expect(place(anchorAt(units, keys, 1), after.units, after.keys)).toEqual({ at: 3, state: "same" });
-  expect(place(anchorAt(units, keys, 3), after.units, after.keys)).toEqual({ at: 5, state: "same" });
+  expect(place(anchorAt(units, keys, 1), after.units, after.keys)).toEqual({ at: 3, span: 1, state: "same" });
+  expect(place(anchorAt(units, keys, 3), after.units, after.keys)).toEqual({ at: 5, span: 1, state: "same" });
 });
 
 it("那段改了就說改過，整段重寫也認得", () => {
@@ -62,11 +62,34 @@ it("改過的段落再次改動，仍然跟得上", () => {
 });
 
 it("複製的格式", () => {
-  expect(compose("計畫.md", [
+  expect(compose([
     { line: 41, text: "這是原本的第二段。", note: "太籠統\n請加例子" },
     { text: "", note: "換一張" },
-  ])).toBe("計畫.md 有 2 個地方要改：\n\n1. 第 42 行「這是原本的第二段。」\n   → 太籠統\n     請加例子\n\n2. （圖片）\n   → 換一張\n");
+  ])).toBe("1. 第 42 行「這是原本的第二段。」\n   → 太籠統\n     請加例子\n\n2. （圖片）\n   → 換一張\n");
   expect(quote("字".repeat(100))).toBe(`「${"字".repeat(80)}…」`);
+});
+
+it("只反白幾個字，或跨好幾段時的格式", () => {
+  expect(compose([
+    { line: 2, text: "每個月一次，輪流選書。", pick: "一次", note: "改兩次" },
+    { line: 4, to: 6, span: 2, text: "甲段 乙段", note: "合併" },
+    { line: 4, to: 6, span: 2, text: "甲段 乙段", pick: "段 乙", note: "順一點" },
+  ])).toBe("1. 第 3 行「每個月一次，輪流選書。」的「一次」\n   → 改兩次\n\n2. 第 5 到 7 行「甲段 乙段」\n   → 合併\n\n3. 第 5 到 7 行「段 乙」\n   → 順一點\n");
+});
+
+it("一次選好幾段時，其中一段改了就算改過", () => {
+  const a = page(paras("開頭", "甲段", "乙段", "結尾"));
+  const note: Note = { ...anchorAt(a.units, a.keys, 1, 2), note: "合併" };
+  expect(note.text).toBe("甲段 乙段");
+  const spot = (...list: string[]) => {
+    const b = page(paras(...list));
+    return place(note, b.units, b.keys);
+  };
+  expect(spot("加一段", "開頭", "甲段", "乙段", "結尾")).toEqual({ at: 2, span: 2, state: "same" });
+  expect(spot("開頭", "甲段", "乙段改了", "結尾")).toEqual({ at: 1, span: 2, state: "changed" });
+  expect(spot("開頭", "合成一段", "結尾")).toEqual({ at: 1, span: 1, state: "changed" });
+  expect(spot("開頭", "結尾")).toEqual({ at: 0, span: 1, state: "gone" });
+  expect(spot("都沒了")).toEqual({ at: 0, span: 1, state: "gone" });
 });
 
 beforeEach(() => localStorage.clear());

@@ -11,7 +11,6 @@ export function printCopy(article: HTMLElement): HTMLElement {
   sheet.id = "sheet";
   sheet.hidden = false;
   sheet.querySelectorAll(".removed, .copy, .note").forEach((el) => el.remove());
-  sheet.querySelectorAll(".note-target").forEach((el) => el.classList.remove("note-target"));
   sheet.querySelectorAll(".changed").forEach((el) => el.classList.remove("changed", "added", "modified", "flash"));
   // 沒標語言的程式碼，拿掉複製按鈕後標題列就空了。
   sheet.querySelectorAll(".codehead").forEach((el) => el.textContent || el.remove());
